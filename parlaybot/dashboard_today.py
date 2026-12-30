@@ -110,7 +110,7 @@ def gather_today(conn, now=None):
 
 def header(info=None,active='Today'):
     info=info or {};mode=info.get('mode');csrf=info.get('csrf')
-    nav=[('Today','/'),('Prop board','/leg-board'),('Lines','/lines'),('Parlays','/parlays'),('Performance','/performance'),('Runs','/runs'),('Agents','/agents'),('Strategies','/strategies'),('Purple test','/purple-test')]
+    nav=[('Today','/'),('Prop board','/leg-board'),('Lines','/lines'),('Parlays','/parlays'),('Performance','/performance'),('Runs','/runs'),('Agents','/agents'),('Strategies','/strategies'),('Purple test','/purple-test'),('Light purple','/light-purple')]
     links=''.join(f'<a href="{url}"'+(' aria-current="page"' if active==name else '')+f'>{esc(name)}</a>' for name,url in nav)
     chips=''
     if mode:
