@@ -14,6 +14,7 @@ separate systemd units, so a failed slate cannot take down the dashboard or the 
 | `parlaybot-propwatch` | `python -m parlaybot propwatch` | Records hourly how many props each game has |
 | `parlaybot-purple-test`, `parlaybot-purple-settle` | `python -m parlaybot.purple_test` | The purple paper test |
 | `parlaybot-light-purple-report`, `-collect`, `-record`, `-settle` | `python -m parlaybot.light_purple_test` | The Light purple paper test: injury report, finished games, entries at 17:45 ET, results |
+| `parlaybot-light-purple-watchdog` | `python -m parlaybot.light_purple_watchdog` | Alerts at 17:40 ET if the injury list or the last entry check is missing |
 | `parlaybot-report@` | `python -m parlaybot.slate_report` | Writes a report 20 minutes after a slate |
 
 `deploy/install.sh` installs only the bot, slate and dashboard units. The others are added by hand.
@@ -29,7 +30,7 @@ separate systemd units, so a failed slate cannot take down the dashboard or the 
 | Slate run | `phase1_slate.py` (current), `slate.py` (original version; its helpers are still used) |
 | Money controls | `pricer.py`, `risk.py`, `executor.py`, `manual_betting.py`, `game_start.py` |
 | Results | `settle.py`, `stat_tracking.py`, `performance.py`, `slate_report.py` |
-| Recorders | `lines.py`, `propwatch.py`, `purple_test.py`, `light_purple_test.py` |
+| Recorders | `lines.py`, `propwatch.py`, `purple_test.py`, `light_purple_test.py`, `light_purple_watchdog.py` |
 | Shared by research | `hit_count_rules.py` (locked), used by `scripts/hit_count_history.py` and Light purple |
 | Interface | `dashboard*.py`, `lines_page.py`, `light_purple_page.py`, `telegram.py`, `bot.py` |
 

@@ -34,8 +34,18 @@ and from Hit count v1. The full rules are in [the locked rules file](light-purpl
 - **Pass mark:** the first 200 settled entries, with the whole 95% range above zero after fees. It is decided once.
 - **Blocked props** are saved separately, to show later whether the injury rules help. They never count towards the pass mark.
 - **Locked rules:** the recorder compares a hash of the rules and code with the locked one, and stops if they differ.
-  Changing `light_purple_rules.py` or `hit_count_rules.py` ends the test.
+  Changing `light_purple_rules.py`, `hit_count_rules.py` or the rules text ends the test.
 - It only reads public web pages. It has no login and cannot place an order.
+
+## Alerts
+
+`light_purple_watchdog.py` runs daily at 17:40 ET, before the entry check. It sends one Telegram message
+if the day's injury list is missing or has fewer than 300 players on teams, or if the previous evening's
+entry check failed or did not run. It is silent otherwise.
+
+It does not watch the jobs that collect finished games or settle entries; their status is only on the
+Light purple page. If Telegram fails, the only trace is in the server log. Its tests use a fake
+Telegram, and a real message has not been confirmed yet.
 
 ## Sleeper data
 
@@ -48,7 +58,7 @@ could change or stop without notice. If it does, no report is saved and the test
 
 ## Running it
 
-Code: `parlaybot/light_purple_rules.py`, `light_purple_test.py`, `light_purple_page.py` and
-`scripts/light_purple_history.py`. A fresh clone cannot record entries: `data/light-purple/` needs the
+Code: `parlaybot/light_purple_rules.py`, `light_purple_test.py`, `light_purple_page.py`,
+`light_purple_watchdog.py` and `scripts/light_purple_history.py`. A fresh clone cannot record entries: `data/light-purple/` needs the
 rules text and `RULES.sha256`, and the collected history is not in this repository.
 `deploy/install.sh` does not install its timers.
