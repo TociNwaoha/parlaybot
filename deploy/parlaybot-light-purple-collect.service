@@ -1,0 +1,11 @@
+[Unit]
+Description=Save newly settled Polymarket player lines
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/parlaybot
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/parlaybot/.venv/bin/python -m parlaybot.light_purple_test collect
+TimeoutStartSec=900

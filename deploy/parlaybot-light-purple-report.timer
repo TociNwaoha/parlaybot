@@ -1,0 +1,11 @@
+[Unit]
+Description=Save the daily Sleeper injury list
+
+[Timer]
+OnCalendar=*-*-* 17:15:00 America/New_York
+OnCalendar=*-*-* 17:30:00 America/New_York
+AccuracySec=5s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

@@ -483,6 +483,9 @@ def make_handler(cfg: Config, user: str, password: str):
             if path == "/lines":
                 from .lines_page import lines_body
                 return self._send(200, _page("Lines", lines_body(cfg, parse_qs(request_url.query)), refresh=60, heading=False), "text/html; charset=utf-8")
+            if path == "/light-purple":
+                from .light_purple_page import render_light_purple
+                return self._send(200, _page("Light purple", render_light_purple(cfg.base_dir)), "text/html; charset=utf-8")
             if path not in ("/", "/api/parlays", "/healthz", "/runs", "/performance", "/strategies", "/leg-board", "/agents", "/parlays", "/purple-test") and not run_match and not bet_match:
                 return self._send(404, "not found", "text/plain")
             if path == "/healthz":

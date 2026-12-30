@@ -1,0 +1,10 @@
+[Unit]
+Description=Record paper-only Light purple entries
+
+[Timer]
+OnCalendar=*-*-* 17:45:00 America/New_York
+AccuracySec=5s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

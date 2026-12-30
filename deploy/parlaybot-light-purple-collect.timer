@@ -1,0 +1,11 @@
+[Unit]
+Description=Save newly settled Polymarket player lines
+
+[Timer]
+OnCalendar=*-*-* 06:30:00 America/New_York
+OnCalendar=*-*-* 09:30:00 America/New_York
+AccuracySec=5s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

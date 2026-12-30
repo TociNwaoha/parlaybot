@@ -190,7 +190,7 @@ def run_phase1(cfg, db, pm, tg, now=None, llm=None, research=None):
             f = filter_by_leg[(candidate.slug,candidate.side)]
             evidence.append({"id":cid,"filter":f,"team":getattr(next((p for p in research_by_game[game.label].players
                 if norm_name(p.name)==norm_name(candidate.player or "")),None),"team",None)})
-        prompt = "# TOASTY'S PLAYBOOK\n" + playbook + "\n\n" + prompt
+        prompt = "# TOCI'S PLAYBOOK\n" + playbook + "\n\n" + prompt
         prompt += "\n\n# STRATEGY\nYellow legs require a specific written justification in that leg's why. " + _instructions(strategy) + "\n\n# OBJECTIVE FILTERS\n" + json.dumps(evidence)
         prompt += ("\nEach parlay must include weakest_leg as {id,why}; include moneyline_reason when a moneyline is used and blowout_note when a game spread is 9+ or a blowout is expected. "
                    "Return strict JSON in this form: {\"parlays\":[{\"legs\":[{\"id\":\"candidate id\",\"p\":0.82,\"why\":\"specific reason\"}],\"p_joint\":0.55,\"rationale\":\"case\",\"risks\":\"risk\",\"weakest_leg\":{\"id\":\"candidate id\",\"why\":\"reason\"},\"contender_clash\":false,\"moneyline_reason\":\"when required\",\"blowout_note\":\"when required\"}]}.")

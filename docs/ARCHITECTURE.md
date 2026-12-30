@@ -13,6 +13,7 @@ separate systemd units, so a failed slate cannot take down the dashboard or the 
 | `parlaybot-lines` | `python -m parlaybot.lines` | Records prop prices every five minutes |
 | `parlaybot-propwatch` | `python -m parlaybot propwatch` | Records hourly how many props each game has |
 | `parlaybot-purple-test`, `parlaybot-purple-settle` | `python -m parlaybot.purple_test` | The purple paper test |
+| `parlaybot-light-purple-report`, `-collect`, `-record`, `-settle` | `python -m parlaybot.light_purple_test` | The Light purple paper test: injury report, finished games, entries at 17:45 ET, results |
 | `parlaybot-report@` | `python -m parlaybot.slate_report` | Writes a report 20 minutes after a slate |
 
 `deploy/install.sh` installs only the bot, slate and dashboard units. The others are added by hand.
@@ -23,14 +24,14 @@ separate systemd units, so a failed slate cannot take down the dashboard or the 
 |---|---|
 | Market access | `pm_client.py` (signed REST client), `markets.py` (discovery and parsing) |
 | Research | `research_espn.py`, `injuries.py`, `roles.py`; `research.py` is the optional `nba_api` source |
-| Rules | `strategy_phase1.py`, `strategy_d.py` (not connected), `purple_rules.py` |
+| Rules | `strategy_phase1.py`, `strategy_d.py` (not connected), `purple_rules.py`, `light_purple_rules.py` (locked) |
 | Model calls | `picker.py`, `council.py`, `grounding.py`, `llm_budget.py`, `llm_errors.py`, `llm_usage.py` |
 | Slate run | `phase1_slate.py` (current), `slate.py` (original version; its helpers are still used) |
 | Money controls | `pricer.py`, `risk.py`, `executor.py`, `manual_betting.py`, `game_start.py` |
 | Results | `settle.py`, `stat_tracking.py`, `performance.py`, `slate_report.py` |
-| Recorders | `lines.py`, `propwatch.py`, `purple_test.py` |
-| Research only | `hit_count_rules.py`, used by `scripts/hit_count_history.py` |
-| Interface | `dashboard*.py`, `lines_page.py`, `assets/`, `telegram.py`, `bot.py` |
+| Recorders | `lines.py`, `propwatch.py`, `purple_test.py`, `light_purple_test.py` |
+| Shared by research | `hit_count_rules.py` (locked), used by `scripts/hit_count_history.py` and Light purple |
+| Interface | `dashboard*.py`, `lines_page.py`, `light_purple_page.py`, `assets/`, `telegram.py`, `bot.py` |
 
 ## The slate run
 
@@ -100,4 +101,6 @@ it belongs behind a private network or a tunnel.
   write lock. A row is written only when a market changes, and a second table logs each check, so the
   price at any checked time can still be recovered.
 
-Neither database is in this repository.
+- `data/light-purple/` holds the Light purple paper test: its own database, injury reports and locked rules.
+
+None of this data is in the repository.

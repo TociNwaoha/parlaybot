@@ -1,7 +1,7 @@
-# Toasty's Playbook
+# Toci's Playbook
 
-Every agent reads this first. It is how Toasty thinks about NBA props and parlays. It overrides
-generic betting wisdom when the two disagree. Toasty edits this file; agents never do.
+Every agent reads this first. It is how Toci thinks about NBA props and parlays. It overrides
+generic betting wisdom when the two disagree. Toci edits this file; agents never do.
 
 ## Treat it like trading
 - Only good trades. A leg that is "likely to hit" is not automatically a good trade. If you
