@@ -32,7 +32,7 @@ separate systemd units, so a failed slate cannot take down the dashboard or the 
 | Results | `settle.py`, `stat_tracking.py`, `performance.py`, `slate_report.py` |
 | Recorders | `lines.py`, `propwatch.py`, `purple_test.py`, `light_purple_test.py`, `light_purple_watchdog.py` |
 | Shared by research | `hit_count_rules.py` (locked), used by `scripts/hit_count_history.py` and Light purple |
-| Interface | `dashboard*.py`, `lines_page.py`, `light_purple_page.py`, `telegram.py`, `bot.py` |
+| Interface | `dashboard*.py`, `lines_page.py`, `light_purple_page.py`, `assets/`, `telegram.py`, `bot.py` |
 
 ## The slate run
 

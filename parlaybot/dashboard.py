@@ -36,7 +36,8 @@ from .picker import _extract_json
 from .risk import et_day_start_utc
 from .settle import report
 from .dashboard_schedule import ScheduleCache, ScoreCache
-from .dashboard_today import header, render_today, gather_parlays, render_parlays
+from .dashboard_shell import CSS, document
+from .dashboard_today import render_today, gather_parlays, render_parlays
 
 ET = ZoneInfo("America/New_York")
 
@@ -48,7 +49,6 @@ STATUS_TONE = {
     "NO_FILL": "mute", "DECLINED": "mute", "EXPIRED": "mute", "PRICER_REJECTED": "mute", "WATCHLIST": "warn",
 }
 
-CSS = '\n/* Layout: sticky app bar → scrollable game rail (broadcast-ticker feel) → KPI strip →\n   two columns: parlays (left, primary) + best-legs board (right). Stacks on phones. */\n:root{\n  --bg:#f3f5f8; --surface:#ffffff; --surface-2:#eef1f6; --line:#dde2ea;\n  --ink:#121826; --ink-2:#4a5568; --ink-3:#7a8597;\n  --accent:#2457e6; --accent-soft:#e6ecfd;\n  --premium:#7c3aed; --premium-soft:#f0e9fe;\n  --good:#0f8a5f; --good-soft:#e3f5ed;\n  --warn:#b7791f; --warn-soft:#fbf1df;\n  --bad:#c53030; --bad-soft:#fbe7e7;\n  --live:#d6336c;\n  --f-display:"Inter Tight","Inter",system-ui,sans-serif;\n  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;\n  --f-data:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;\n  --r:12px;\n}\n@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){\n  --bg:#0d1117; --surface:#151b24; --surface-2:#1c2430; --line:#2a3443;\n  --ink:#e8ecf3; --ink-2:#a9b3c3; --ink-3:#7c8799;\n  --accent:#6e93ff; --accent-soft:#1c2a4d;\n  --premium:#a78bfa; --premium-soft:#2a2045;\n  --good:#3ccf8e; --good-soft:#123326;\n  --warn:#e6b450; --warn-soft:#3a2d12;\n  --bad:#f07474; --bad-soft:#3d1a1a;\n  --live:#ff6b9a; color-scheme:dark}}\n:root[data-theme="dark"]{\n  --bg:#0d1117; --surface:#151b24; --surface-2:#1c2430; --line:#2a3443;\n  --ink:#e8ecf3; --ink-2:#a9b3c3; --ink-3:#7c8799;\n  --accent:#6e93ff; --accent-soft:#1c2a4d;\n  --premium:#a78bfa; --premium-soft:#2a2045;\n  --good:#3ccf8e; --good-soft:#123326;\n  --warn:#e6b450; --warn-soft:#3a2d12;\n  --bad:#f07474; --bad-soft:#3d1a1a;\n  --live:#ff6b9a; color-scheme:dark}\n\n*{box-sizing:border-box}\nbody{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.45}\n.wrap{max-width:1240px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}\n.num{font-family:var(--f-data);font-variant-numeric:tabular-nums}\na{color:var(--accent);text-decoration:none}\na:hover{text-decoration:underline}\nbutton,.btn{font:inherit;cursor:pointer}\n:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}\n\n/* App bar */\nbody::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}\n.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}\n.bar .wrap{display:flex;align-items:center;gap:20px;min-height:60px;flex-wrap:wrap;padding-block:8px}\n.brand{display:flex;align-items:center;gap:10px;font-family:var(--f-display);font-weight:800;font-size:18px;letter-spacing:-.01em;color:var(--ink)}\n.mark{width:28px;height:28px;border-radius:8px;background:var(--ink);display:grid;place-items:center}\n.mark svg{display:block}\nnav.tabs{display:flex;gap:2px;flex-wrap:wrap}\nnav.tabs a{padding:7px 12px;border-radius:8px;color:var(--ink-2);font-weight:500}\nnav.tabs a[aria-current="page"]{background:var(--surface-2);color:var(--ink)}\nnav.tabs a:hover{text-decoration:none;color:var(--ink)}\n.bar .spacer{flex:1}\n.status{display:flex;gap:8px;align-items:center;flex-wrap:wrap}\n.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--line);color:var(--ink-2);background:var(--surface)}\n.chip .dot{width:7px;height:7px;border-radius:50%}\n.chip.live{color:var(--live);border-color:color-mix(in srgb,var(--live) 35%,transparent)}\n.chip.live .dot{background:var(--live);box-shadow:0 0 0 3px color-mix(in srgb,var(--live) 22%,transparent)}\n.btn-primary{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:600}\n.btn-primary:hover{filter:brightness(1.08)}\n\n/* Section headers */\n.sec-h{display:flex;align-items:baseline;gap:12px;margin:28px 0 12px;flex-wrap:wrap}\n.sec-h h2{font-family:var(--f-display);font-size:18px;font-weight:700;margin:0;letter-spacing:-.01em;text-wrap:balance}\n.sec-h .sub{color:var(--ink-3);font-size:13px}\n.sec-h .right{margin-left:auto}\n\n/* Game rail */\n.days{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}\n.day{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);border-radius:10px;padding:8px 12px;text-align:left;min-width:92px}\n.day b{display:block;color:var(--ink);font-size:13px}\n.day span{font-size:12px}\n.day[aria-current="page"]{border-color:var(--accent);background:var(--accent-soft)}\n.day[aria-current="page"] b{color:var(--accent)}\n.rail{display:flex;gap:10px;overflow-x:auto;padding:12px 0 6px;scroll-snap-type:x proximity;scrollbar-width:thin}\n.game{flex:none;width:248px;scroll-snap-align:start;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;text-align:left;color:var(--ink);display:grid;gap:8px}\n.game[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}\n.game .meta{display:flex;justify-content:space-between;font-size:12px;color:var(--ink-3)}\n.team{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px}\n.tdot{width:10px;height:10px;border-radius:3px}\n.tname{font-weight:600}\n.tname small{color:var(--ink-3);font-weight:500;margin-left:4px}\n.pct{font-family:var(--f-data);font-size:13px;color:var(--ink-2)}\n.pct.fav{color:var(--ink);font-weight:600}\n.game .foot{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--ink-3);border-top:1px solid var(--line);padding-top:8px}\n.props-ok{color:var(--good);font-weight:600}\n.props-wait{color:var(--ink-3)}\n.tag{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:5px;background:var(--surface-2);color:var(--ink-2)}\n.tag.clash{background:var(--accent-soft);color:var(--accent)}\n.tag.blow{background:var(--warn-soft);color:var(--warn)}\n\n/* KPI strip */\n.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:20px}\n.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}\n.kpi .k{font-size:12px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.05em;font-weight:600}\n.kpi .v{font-family:var(--f-display);font-size:26px;font-weight:700;margin-top:4px;letter-spacing:-.02em}\n.kpi .n{font-size:12px;color:var(--ink-3);margin-top:2px}\n.pos{color:var(--good)} .neg{color:var(--bad)}\n\n/* Main grid */\n.main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;align-items:start}\n.col{min-width:0}\n\n/* Filters */\n.filters{display:flex;gap:6px;flex-wrap:wrap}\n.fbtn{border:1px solid var(--line);background:var(--surface);color:var(--ink-2);border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600}\n.fbtn[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}\n\n/* Parlay cards */\n.parlays{display:grid;gap:12px}\n.parlay{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}\n.p-head{display:flex;gap:10px;align-items:flex-start;padding:14px 16px 10px;flex-wrap:wrap}\n.p-title{min-width:0;flex:1}\n.p-title .strat{font-size:12px;font-weight:700;color:var(--ink-3);text-transform:uppercase;letter-spacing:.05em}\n.p-title h3{margin:2px 0 0;font-size:15px;font-weight:600}\n.pill{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap}\n.pill.await{background:var(--accent-soft);color:var(--accent)}\n.pill.watch{background:var(--warn-soft);color:var(--warn)}\n.pill.won{background:var(--good-soft);color:var(--good)}\n.pill.rej{background:var(--surface-2);color:var(--ink-3)}\n.p-odds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border-block:1px solid var(--line)}\n.p-odds div{background:var(--surface-2);padding:10px 14px}\n.p-odds .k{font-size:11px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.05em;font-weight:600}\n.p-odds .v{font-family:var(--f-data);font-size:16px;font-weight:600;margin-top:2px}\n.p-odds .v small{font-size:12px;color:var(--ink-3);font-weight:500}\n.legs{list-style:none;margin:0;padding:4px 0}\n.leg{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:12px;align-items:center;padding:9px 16px}\n.leg + .leg{border-top:1px solid var(--line)}\n.av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12px;color:#fff;position:relative}\n.av.ml{border-radius:9px}\n.av .tier{position:absolute;right:-2px;bottom:-2px;width:12px;height:12px;border-radius:50%;border:2px solid var(--surface)}\n.leg .who{min-width:0}\n.leg .who b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\n.leg .who span{color:var(--ink-3);font-size:12px}\n.leg .line{text-align:right}\n.leg .line b{display:block;font-family:var(--f-data);font-size:14px}\n.leg .line span{font-family:var(--f-data);font-size:12px;color:var(--ink-3)}\n.margin{font-family:var(--f-data);font-size:12px;font-weight:600}\n.p-foot{display:flex;gap:14px;align-items:center;padding:10px 16px;border-top:1px solid var(--line);flex-wrap:wrap;font-size:13px}\n.p-foot .need{color:var(--ink-2)}\n.p-foot .need b{font-family:var(--f-data);color:var(--ink)}\n.p-foot .spacer{flex:1}\n.p-actions{display:flex;gap:8px}\n.btn-ghost{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:6px 12px;font-weight:600;font-size:13px}\n.btn-ok{border:0;background:var(--good);color:#fff;border-radius:8px;padding:6px 12px;font-weight:600;font-size:13px}\ndetails.why{border-top:1px solid var(--line)}\ndetails.why summary{padding:10px 16px;cursor:pointer;color:var(--ink-2);font-weight:600;font-size:13px;list-style:none}\ndetails.why summary::-webkit-details-marker{display:none}\ndetails.why summary::before{content:"▸ ";color:var(--ink-3)}\ndetails.why[open] summary::before{content:"▾ "}\n.council{display:grid;gap:8px;padding:0 16px 14px}\n.voice{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;font-size:13px}\n.voice b{color:var(--ink-3);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding-top:1px}\n.voice.skeptic p{color:var(--ink)}\n.voice p{margin:0;color:var(--ink-2)}\n\n/* Leg board */\n.board{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}\n.board-h{display:flex;gap:8px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}\n.legrow{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 14px}\n.legrow + .legrow{border-top:1px solid var(--line)}\n.legrow .who b{display:block;font-weight:600}\n.legrow .who .sub{color:var(--ink-3);font-size:12px}\n.legrow .stats{display:flex;gap:12px;align-items:center;margin-top:6px;flex-wrap:wrap;font-size:12px;color:var(--ink-3)}\n.legrow .stats .num{color:var(--ink-2)}\n.hits{display:inline-flex;gap:2px;vertical-align:middle}\n.hits i{width:5px;height:12px;border-radius:2px;background:var(--good)}\n.hits i.m{background:var(--line)}\n.price{text-align:right}\n.price b{display:block;font-family:var(--f-data);font-size:15px}\n.price .ln{display:inline-block;margin-top:3px;font-family:var(--f-data);font-size:12px;font-weight:600;padding:2px 7px;border-radius:6px;background:var(--surface-2);color:var(--ink)}\n.badge{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:2px 7px;border-radius:5px}\n.badge.prem{background:var(--premium-soft);color:var(--premium)}\n.badge.green{background:var(--good-soft);color:var(--good)}\n.badge.yellow{background:var(--warn-soft);color:var(--warn)}\n.reason{font-size:12px;color:var(--warn);margin-top:4px}\n.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink-3);padding:10px 14px;border-top:1px solid var(--line)}\n.legend span{display:inline-flex;align-items:center;gap:6px}\n.legend i{width:8px;height:8px;border-radius:50%}\n.empty{padding:28px 14px;text-align:center;color:var(--ink-3)}\n\n.sample{margin:28px 0 40px;padding:12px 14px;border:1px dashed var(--line);border-radius:var(--r);color:var(--ink-3);font-size:12.5px}\n\n@media (max-width:980px){.main{grid-template-columns:minmax(0,1fr)}}\n@media (max-width:640px){\n  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}\n  .bar .status .chip:not(.live){display:none}\n  .voice{grid-template-columns:minmax(0,1fr);gap:2px}\n  .p-odds .v{font-size:14px}\n}\n@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}\n\n:root{--panel:var(--surface);--dim:var(--ink-3);--ok:var(--good);--info:var(--accent);--mute:var(--ink-3)}\nbody{margin:0}.legacy{max-width:1240px;margin:0 auto;padding:20px 16px 60px}.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:10px}.row{display:flex;gap:8px 16px;flex-wrap:wrap}.dim{color:var(--dim)}.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}.info{color:var(--info)}.mute{color:var(--mute)}pre{background:var(--surface-2);border:1px solid var(--line);border-radius:10px;padding:12px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}th,td{padding:9px 10px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}.report-copy{white-space:pre-wrap;overflow-wrap:anywhere} .tiles{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}.tile{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px}.tile b,.tile span{display:block}.tile b{font-size:20px}.tile span{color:var(--dim);font-size:12px}@media(max-width:850px){.tiles{grid-template-columns:repeat(2,minmax(0,1fr))}}button:disabled{opacity:.55;cursor:not-allowed}.tier-dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px}.parlay.started{opacity:.58;filter:grayscale(1)} [hidden]{display:none!important}\n'
 
 
 def _ro_connect(path) -> sqlite3.Connection | None:
@@ -125,12 +125,11 @@ def render(d: dict) -> str:
     return render_today(d, CSS, _HEADER.get())
 
 
-def _page(title, body, refresh=False):
-    fonts = "<link rel='preconnect' href='https://fonts.googleapis.com'><link rel='stylesheet' href='https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700;800&family=JetBrains+Mono:wght@500;600&display=swap'>"
-    return ("<!doctype html><html lang=en><head><meta charset=utf-8>"
-            "<meta name=viewport content='width=device-width,initial-scale=1'>" + ("<meta http-equiv=refresh content=5>" if refresh else "") + fonts +
-            f"<title>{html.escape(title)}</title><style>{CSS}</style></head><body>" +
-            header(_HEADER.get(), title) + f"<main class=legacy><h1>{html.escape(title)}</h1>" + body + "</main></body></html>")
+def _page(title, body, refresh=False, heading=True):
+    """One inner page; `refresh` is True for "still loading, try again soon" or a number of seconds."""
+    top = f"<h1>{html.escape(title)}</h1>" if heading else ""
+    return document(title, f"<main class=legacy>{top}{body}</main>", _HEADER.get(), title,
+                    refresh=5 if refresh is True else int(refresh or 0))
 
 
 def _json(value, default):
@@ -201,7 +200,7 @@ def render_runs(conn):
 def render_leg_board(conn, today=None):
     e = lambda value: html.escape(str(value if value is not None else "—"))
     if conn is None:
-        return _page("Leg board", "<p>No database yet.</p>")
+        return _page("Prop board", "<p>No database yet.</p>")
     today = today or datetime.now(ET).date().isoformat()
     exists = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='leg_board_snapshots'").fetchone()
     rows = conn.execute("SELECT details FROM leg_board_snapshots WHERE slate_date=? AND batch_id = "
@@ -216,14 +215,15 @@ def render_leg_board(conn, today=None):
         entries.append(({'PURPLE':0,'GREEN':1,'YELLOW':2}[item['color']], candidate, m, item.get('color_reason') or ''))
     entries.sort(key=lambda x: (x[0], not (.70 <= (x[1].get('price') or 0) <= .88), -(x[2].get('cushion') or 0), str(x[1].get('player') or '')))
     out = ["<p>Latest Strategy A evaluations for today. Red legs are hidden; yellow legs need a written reason.</p>",
-           "<table><thead><tr><th>Color / reason</th><th>Game</th><th>Player</th><th>Team</th><th>Stat</th><th>Line</th><th>Price</th><th>L10</th><th>L15 / available</th><th>Median</th><th>Cushion</th><th>Minutes</th><th>Position</th><th>CV</th><th>Top two stats</th></tr></thead><tbody>"]
+           "<div class=scroll><table><thead><tr><th>Color / reason</th><th>Game</th><th>Player</th><th>Team</th><th>Stat</th><th>Line</th><th>Price</th><th>L10</th><th>L15 / available</th><th>Median</th><th>Cushion</th><th>Minutes</th><th>Position</th><th>CV</th><th>Top two stats</th></tr></thead><tbody>"]
     for tier, c, m, reason in entries:
         cushion = m.get('cushion')
         cushion = f"{cushion:.1%}" if isinstance(cushion, (int,float)) else None
-        vals = [('PURPLE','GREEN','YELLOW')[tier], reason, c.get('game'), c.get('player'), c.get('team'), c.get('stat'), c.get('line'), c.get('price'), m.get('hits_l10'), f"{m.get('hits_l15', '—')}/{m.get('games_l15', '—')}", m.get('median'), cushion, m.get('median_minutes_l5'), c.get('position'), m.get('cv'), ', '.join(m.get('top_two') or [])]
+        price,cv=(f'{v:.2f}' if isinstance(v,(int,float)) else v for v in (c.get('price'),m.get('cv')))
+        vals = [('PURPLE','GREEN','YELLOW')[tier], reason, c.get('game'), c.get('player'), c.get('team'), c.get('stat'), c.get('line'), price, m.get('hits_l10'), f"{m.get('hits_l15', '—')}/{m.get('games_l15', '—')}", m.get('median'), cushion, m.get('median_minutes_l5'), c.get('position'), cv, ', '.join(m.get('top_two') or [])]
         badge=('prem','green','yellow')[tier];color=('var(--premium)','var(--good)','var(--warn)')[tier]
-        out.append('<tr><td><span class="badge '+badge+'"><span class="tier-dot" style="background:'+color+'"></span>'+e(vals[0])+'</span> · '+e(vals[1])+'</td>' + ''.join('<td>' + e(v) + '</td>' for v in vals[2:]) + '</tr>')
-    out.append('</tbody></table>')
+        out.append('<tr><td><span class="badge '+badge+'"><span class="tier-dot" style="background:'+color+'"></span>'+e(vals[0])+'</span>'+(' '+e(vals[1]) if vals[1] else '')+'</td>' + ''.join('<td class=keep>' + e(v) + '</td>' for v in vals[2:]) + '</tr>')
+    out.append('</tbody></table></div>')
     if not entries:
         out.append('<p>No green or yellow legs recorded for today.</p>')
     out.append("<h2>Role-player unders</h2>")
@@ -232,15 +232,15 @@ def render_leg_board(conn, today=None):
     if not under:
         out.append("<p>No Strategy D under-filter results recorded for today.</p>")
     else:
-        out.append("<table><thead><tr><th>Player</th><th>Under L10/L15</th><th>L10 max</th><th>Line</th><th>Price</th><th>Minutes median</th><th>Result</th></tr></thead><tbody>")
+        out.append("<div class=scroll><table><thead><tr><th>Player</th><th>Under L10/L15</th><th>L10 max</th><th>Line</th><th>Price</th><th>Minutes median</th><th>Result</th></tr></thead><tbody>")
         for row in under:
             report=_json(row["details"],{});c=report.get("candidate") or {};m=report.get("measurements") or {}
             failures=", ".join(k for k,v in (report.get("checks") or {}).items() if not v)
             vals=(c.get("player"),str(m.get("under_l10","—"))+"/10 · "+str(m.get("under_l15","—"))+"/15",
                   m.get("l10_max"),m.get("line"),m.get("price"),m.get("minutes_median"),"PASS" if report.get("passed") else failures)
             out.append("<tr>"+"".join("<td>"+e(v)+"</td>" for v in vals)+"</tr>")
-        out.append("</tbody></table>")
-    return _page("Leg board", ''.join(out))
+        out.append("</tbody></table></div>")
+    return _page("Prop board", ''.join(out))
 
 
 def render_agents(base):
@@ -252,7 +252,7 @@ def render_agents(base):
             content=(Path(base)/'agents'/(name+'.md')).read_bytes()
             body=content.decode('utf-8')
             digest=hashlib.sha256(content).hexdigest()
-            out.append('<h2>'+html.escape(name)+'</h2><p>SHA-256 '+digest+'</p><pre>'+html.escape(body)+'</pre>')
+            out.append('<details class=fold data-key="'+html.escape(name)+'"><summary>'+html.escape(name.replace('_',' ').capitalize())+'</summary><p>SHA-256 '+digest+'</p><pre>'+html.escape(body)+'</pre></details>')
         except (OSError,UnicodeDecodeError):
             out.append('<h2>'+html.escape(name)+'</h2><p>Unavailable</p>')
     return _page('Agents',''.join(out))
@@ -482,7 +482,7 @@ def make_handler(cfg: Config, user: str, password: str):
                 return self._send(403,"Manual betting requires Tailscale or an SSH tunnel.","text/plain")
             if path == "/lines":
                 from .lines_page import lines_body
-                return self._send(200, _page("Lines", lines_body(cfg, parse_qs(request_url.query))), "text/html; charset=utf-8")
+                return self._send(200, _page("Lines", lines_body(cfg, parse_qs(request_url.query)), refresh=60, heading=False), "text/html; charset=utf-8")
             if path == "/light-purple":
                 from .light_purple_page import render_light_purple
                 return self._send(200, _page("Light purple", render_light_purple(cfg.base_dir)), "text/html; charset=utf-8")
@@ -513,7 +513,7 @@ def make_handler(cfg: Config, user: str, password: str):
                     body = render_leg_board(conn)
                 elif path == "/strategies":
                     from dataclasses import asdict
-                    body = _page("Strategies", "".join(f"<h2>Strategy {html.escape(s.code)} · {html.escape(s.mode.upper())}</h2><pre>{html.escape(json.dumps(asdict(s), indent=2))}</pre>" for s in strategies(cfg.live_trading)))
+                    body = _page("Strategies", "".join(f"<details class=fold data-key={html.escape(s.code)} open><summary>Strategy {html.escape(s.code)} · {html.escape(s.mode)}</summary><pre>{html.escape(json.dumps(asdict(s), indent=2))}</pre></details>" for s in strategies(cfg.live_trading)))
                 elif run_match:
                     body = render_run(conn, int(run_match.group(1)))
                 elif path == "/performance":
@@ -535,6 +535,8 @@ def make_handler(cfg: Config, user: str, password: str):
                 else:
                     d = gather(cfg, conn)
                     if path == "/":
+                        from .dashboard_home import gather_home
+                        d['home'] = gather_home(cfg)
                         d['schedule'] = schedule.get(gateway=cfg.pm_gateway_base)
                         days=__import__('parlaybot.dashboard_schedule',fromlist=['dates']).dates()
                         selected=parse_qs(request_url.query).get('date',[days[0]])[0]

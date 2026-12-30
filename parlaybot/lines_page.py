@@ -13,55 +13,6 @@ STALE_QUIET = timedelta(minutes=35)     # covers a quiet window plus the pass af
 STALE_FAR = timedelta(hours=2, minutes=10)
 BASELINE_GAP = timedelta(minutes=30)    # how old a check may be and still stand for "an hour ago"
 
-STYLE = '''<style>
-.ln-sub{color:var(--ink-3);font-size:13px;margin:4px 0 12px}
-.ln-note{background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:10px 14px;margin:12px 0;font-weight:600}
-.ln-rail{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 10px;scrollbar-width:thin}
-.ln-game{flex:none;min-width:170px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;color:var(--ink)}
-.ln-game:hover{text-decoration:none;border-color:var(--accent)}
-.ln-game[aria-current]{border-color:var(--accent);background:var(--accent-soft)}
-.ln-game b,.ln-game span{display:block}.ln-game span{font-size:12px;color:var(--ink-2)}
-.ln-stats{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}
-.ln-stats a{border:1px solid var(--line);background:var(--surface);color:var(--ink-2);border-radius:999px;padding:7px 13px;font-size:13px;font-weight:600}
-.ln-stats a[aria-current]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
-.ln-player{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);margin:10px 0;overflow:hidden}
-.ln-player summary{cursor:pointer;padding:12px 16px;font-weight:700}
-.ln-player summary small{color:var(--ink-3);font-weight:500;margin-left:6px}
-.ln-row{display:grid;grid-template-columns:minmax(130px,1.6fr) repeat(5,minmax(62px,1fr)) 130px;gap:10px;align-items:center;padding:9px 16px;border-top:1px solid var(--line)}
-.ln-row>div{min-width:0}.ln-row .num{font-size:14px}
-.ln-k{display:block;font-size:11px;color:var(--ink-3)}
-.ln-name{font-weight:600;overflow-wrap:anywhere}.ln-off{color:var(--ink-3)}
-.ln-spark{display:block;width:100%;max-width:130px;height:30px}
-.ln-spark path{fill:none;stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke}
-@media(max-width:720px){.ln-row{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px;padding:12px 14px}
-.ln-name{grid-column:1/-1}.ln-row{align-items:start}
-.ln-stats{flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px;scrollbar-width:thin}.ln-stats a{flex:none}}
-</style>'''
-
-# Swaps in fresh server HTML each minute, keeping folded players and scroll where they were.
-SCRIPT = '''<script>
-(function(){
-  async function refresh(){
-    if(document.hidden)return;
-    var box=document.getElementById('lines'),note=document.getElementById('ln-offline');
-    try{
-      var reply=await fetch(location.href,{cache:'no-store'});
-      if(!reply.ok)throw new Error(reply.status);
-      var fresh=new DOMParser().parseFromString(await reply.text(),'text/html').getElementById('lines');
-      if(!fresh)throw new Error('no lines');
-      var folded=new Set([...box.querySelectorAll('details:not([open])')].map(function(d){return d.dataset.player}));
-      fresh.querySelectorAll('details').forEach(function(d){if(folded.has(d.dataset.player))d.open=false});
-      var rail=box.querySelector('.ln-rail'),left=rail?rail.scrollLeft:0;
-      box.replaceWith(fresh);
-      rail=fresh.querySelector('.ln-rail');if(rail)rail.scrollLeft=left;
-      note.hidden=true;
-    }catch(error){note.hidden=false}
-  }
-  setInterval(refresh,60000);
-  document.addEventListener('visibilitychange',refresh);
-})();
-</script><noscript><meta http-equiv=refresh content=60></noscript>'''
-
 
 def esc(value):
     return html.escape(str(value), quote=True)
@@ -131,9 +82,11 @@ def sparkline(history, end):
         y = 15 - 24 * (price - middle) / span
         path.append(f"{'L' if drawing else 'M'}{left:.1f} {y:.1f}H{right:.1f}")
         drawing = True
+    # Shade under the line only when it has no gaps; a gap has no price to shade.
+    area = f'<path class=fill d="{"".join(path)}V30H0Z"/>' if all(p is not None for _, p in history) else ''
     label = f'Yes price since {when(start)}: low {cents(low)}, high {cents(high)}'
     return (f'<svg class=ln-spark viewBox="0 0 130 30" preserveAspectRatio=none role=img aria-label="{esc(label)}">'
-            f'<title>{esc(label)}</title><path d="{"".join(path)}"/></svg>')
+            f'<title>{esc(label)}</title>{area}<path d="{"".join(path)}"/></svg>')
 
 
 def game_state(game, now):
@@ -154,10 +107,13 @@ def game_state(game, now):
     return ('Started' if tip <= now else 'Upcoming'), None
 
 
-def _price_cell(label, price, tradable, status):
-    if price is not None and not tradable and status == 'open':
-        return f'<div><span class=ln-k>{esc(label)}</span><span class="num ln-off">{cents(price)}</span><span class=ln-k>can’t buy now</span></div>'
-    return f'<div><span class=ln-k>{esc(label)}</span><span class="num{"" if status == "open" else " ln-off"}">{cents(price)}</span></div>'
+def _price_cell(label, price, tradable, status, key, main=False):
+    """`key` lets the page notice a changed price; `main` adds the bar for the Yes side."""
+    blocked = price is not None and not tradable and status == 'open'
+    bar = f'<span class=ln-bar><i style="width:{price * 100:.0f}%"></i></span>' if main and price is not None and not blocked and status == 'open' else ''
+    return (f'<div{" class=ln-main" if main else ""}><span class=ln-k>{esc(label)}</span>'
+            f'<span class="num{" ln-off" if blocked or status != "open" else ""}" data-price="{esc(key)}">{cents(price)}</span>'
+            + ('<span class=ln-k>can’t buy now</span>' if blocked else '') + bar + '</div>')
 
 
 def _row(market, history, baseline, end):
@@ -167,10 +123,11 @@ def _row(market, history, baseline, end):
     tag = {'open': '', 'closed': ' <span class=tag>Closed</span>'}.get(status, ' <span class=tag>Not listed now</span>')
     current = market['yes_price']
     earlier = price_at(history, baseline) if baseline else None
-    cell = lambda label, value: f'<div><span class=ln-k>{label}</span><span class=num>{value}</span></div>'
+    tone = lambda value: ' class=up' if '▲' in value else ' class=down' if '▼' in value else ''
+    cell = lambda label, value: f'<div{tone(value)}><span class=ln-k>{label}</span><span class=num>{value}</span></div>'
     return (f'<div class=ln-row><div class=ln-name>{esc(name)}{tag}</div>'
-            + _price_cell('Buy ' + market['yes_label'], current, market['yes_tradable'], status)
-            + _price_cell('Buy ' + market['no_label'], market['no_price'], market['no_tradable'], status)
+            + _price_cell('Buy ' + market['yes_label'], current, market['yes_tradable'], status, f"{market['id']}y", main=True)
+            + _price_cell('Buy ' + market['no_label'], market['no_price'], market['no_tradable'], status, f"{market['id']}n")
             + cell(f'First {esc(market["yes_label"])}', cents(market['first_yes']))
             + cell('Since first', move(current, market['first_yes']))
             + cell('Last hour', move(current, earlier))
@@ -198,21 +155,22 @@ def _props(conn, game, wanted, now):
     players = {}
     for market in shown:
         players.setdefault(market['player'], []).append(market)
-    out = [f'<nav class=ln-stats aria-label="Stat">{links}</nav>',
+    out = [f'<nav class=seg aria-label="Stat">{links}</nav>',
            '<p class=ln-sub>Prices are what one contract that pays $1 costs to buy. Movement and history follow the Yes price.</p>']
     for player in sorted(players, key=str.casefold):
         rows = sorted(players[player], key=lambda m: (order.index(m['stat']) if m['stat'] in order else len(order),
                                                       m['stat'], m['line'] or 0, m['title']))
-        out.append(f'<details class=ln-player data-player="{esc(player)}" open><summary>{esc(player)}'
+        out.append(f'<details class=ln-player data-key="{esc(player)}" data-player="{esc(player)}" open><summary>{esc(player)}'
                    f'<small>{len(rows)} {"line" if len(rows) == 1 else "lines"}</small></summary>'
                    + ''.join(_row(m, histories.get(m['id'], []), baseline, last_ok or now) for m in rows) + '</details>')
+    out.append('<div class=card id=find-empty hidden>No player on this list matches your search.</div>')
     return ''.join(out)
 
 
 def render_lines(conn, game_slug='', stat='', now=None):
     now = now or datetime.now(timezone.utc)
     if conn is None:
-        return STYLE + '<div id=lines><div class=card>No lines have been collected yet.</div></div>' + _tail()
+        return _open() + '<div class=card>No lines have been collected yet.</div></div>' + _tail()
     midnight = now.astimezone(ET).replace(hour=0, minute=0, second=0, microsecond=0)
     # Late games run past midnight Eastern, so the day's start alone would drop them mid-game.
     since = min(midnight.astimezone(timezone.utc), now - AFTER_TIP)
@@ -226,16 +184,16 @@ def render_lines(conn, game_slug='', stat='', now=None):
                    + (f'It was last checked {when(checked)}.' if checked else 'It has not been checked yet.') + '</div>')
     if not games:
         out.append('<div class=card>No NBA games are listed on Polymarket for the next three days.</div>')
-        return STYLE + '<div id=lines>' + ''.join(out) + '</div>' + _tail()
+        return _open() + ''.join(out) + '</div>' + _tail()
     game = (next((g for g in games if g['event_slug'] == game_slug), None)
             or next((g for g in games if g['prop_count'] and not g['closed'] and _parse_time(g['tip_time']) >= now - AFTER_TIP), None)
             or games[0])
-    out.append('<nav class=ln-rail aria-label="Games">')
+    out.append('<nav class=rail aria-label="Games">')
     for g in games:
         count = f"{g['prop_count']} props" if g['prop_count'] else 'No props yet' if g['last_ok_at'] else 'Not checked yet'
-        out.append('<a class=ln-game href="/lines?' + esc(urlencode({'game': g['event_slug'], **({'stat': stat} if stat else {})})) + '"'
-                   + (' aria-current=true' if g is game else '') + f'><b>{esc(g["title"])}</b><span>{when(g["tip_time"])}</span>'
-                   f'<span>{(game_state(g, now)[0] + ' · ') if g['last_ok_at'] else ''}{count}</span></a>')
+        out.append('<a class=game href="/lines?' + esc(urlencode({'game': g['event_slug'], **({'stat': stat} if stat else {})})) + '"'
+                   + (' aria-current=true' if g is game else '') + f'><div class=meta><span>{when(g["tip_time"])}</span></div><b class=matchup>{esc(g["title"])}</b>'
+                   f'<div class=foot><span>{(game_state(g, now)[0] + ' · ') if g['last_ok_at'] else ''}{count}</span></div></a>')
     label, warning = game_state(game, now)
     updated = f'Last updated {when(game["last_ok_at"])}' if game['last_ok_at'] else 'Not updated yet'
     out.append(f'</nav><div class=sec-h><h2>{esc(game["title"])}</h2><span class=sub>Tip-off {when(game["tip_time"])} · '
@@ -244,11 +202,16 @@ def render_lines(conn, game_slug='', stat='', now=None):
         out.append(f'<div class=ln-note>{esc(warning)}</div>')
     if game['last_ok_at']:
         out.append(_props(conn, game, stat, now))
-    return STYLE + '<div id=lines>' + ''.join(out) + '</div>' + _tail()
+    return _open(find=True) + ''.join(out) + '</div>' + _tail()
+
+
+def _open(find=False):
+    box = '<input class=find id=find-player type=search placeholder="Find a player" aria-label="Find a player" autocomplete=off>' if find else ''
+    return f'<div class=ln-top><h1>Lines</h1>{box}</div><div id=lines data-live>'
 
 
 def _tail():
-    return '<div id=ln-offline class=ln-note hidden>This page could not refresh. It will try again in a minute.</div>' + SCRIPT
+    return '<div id=ln-offline class=ln-note hidden>This page could not refresh. It will try again in a minute.</div>'
 
 
 def lines_body(cfg, query):
@@ -262,7 +225,7 @@ def lines_body(cfg, query):
         conn.row_factory = sqlite3.Row
         return render_lines(conn, query.get('game', [''])[0], query.get('stat', [''])[0])
     except sqlite3.Error as exc:
-        return (STYLE + '<div id=lines><div class=ln-note>The saved lines could not be read '
+        return (_open() + '<div class=ln-note>The saved lines could not be read '
                 f'({type(exc).__name__}). This page will try again in a minute.</div></div>' + _tail())
     finally:
         if conn:

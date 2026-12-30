@@ -24,7 +24,7 @@ def _when(text) -> str:
 
 def _table(headings, rows) -> str:
     cell = lambda value: f"<td>{html.escape(str(value), quote=True)}</td>"
-    return ("<div style='overflow-x:auto'><table><thead><tr>" + "".join(f"<th>{html.escape(h)}</th>" for h in headings) + "</tr></thead><tbody>"
+    return ("<div class=scroll><table><thead><tr>" + "".join(f"<th>{html.escape(h)}</th>" for h in headings) + "</tr></thead><tbody>"
             + "".join("<tr>" + "".join(map(cell, row)) + "</tr>" for row in rows) + "</tbody></table></div>")
 
 
@@ -43,7 +43,7 @@ def render_purple_test(conn: sqlite3.Connection | None, now=None) -> str:
     run = conn.execute("SELECT started_at,status,details FROM purple_test_runs WHERE kind='record' ORDER BY id DESC LIMIT 1").fetchone()
     parity = _state(conn, "parity")
     out = ["<p>Paper only. No bets are placed.</p>", f"<h2>Progress: {settled} of {TARGET} settled purple props</h2>",
-           f"<progress max={TARGET} value={min(settled, TARGET)} style='width:100%'></progress>",
+           f"<progress max={TARGET} value={min(settled, TARGET)}></progress>",
            "<p><b>" + (("PASS" if decision["passed"] else "FAIL") + " at 200 settled props" if decision else "Interim numbers: not a decision") + "</b></p>",
            f"<p>{html.escape(PASS_MARK)}</p>", "<h2>Stats feed</h2>"]
     if run:

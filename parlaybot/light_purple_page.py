@@ -45,7 +45,7 @@ def render_light_purple(base_dir, now=None) -> str:
                                                [(r[0], r[1], f"{r[2]:g}+", r[3], _when(r[4]), cents(r[5]), f"{r[6]:,.0f}", outcome(r[7])) + ((r[9],) if extra else ()) for r in rows])
     today = [r for r in recent if datetime.fromisoformat(r[4]).astimezone(ET).date() == now.date()]
     out = [f"<p>{html.escape(VERSION)}. Paper only: no bets are placed. Player history comes from settled Polymarket lines, injuries from Sleeper.</p>",
-           f"<h2>Progress: {settled} of {TARGET} settled entries</h2>", f"<progress max={TARGET} value={min(settled, TARGET)} style='width:100%'></progress>",
+           f"<h2>Progress: {settled} of {TARGET} settled entries</h2>", f"<progress max={TARGET} value={min(settled, TARGET)}></progress>",
            "<p><b>" + (("PASS" if decision["passed"] else "FAIL") + f" at {TARGET} settled entries" if decision else "Interim numbers: not a decision") + "</b></p>",
            f"<p>{html.escape(PASS_MARK)}</p>", "<h2>Is it working?</h2>",
            _table(("Job", "Status", "Last run", "Note"), [(label, STATUS_WORDS.get(run[1], run[1]) if run else "no runs yet", _when(run[0]) if run else "-",

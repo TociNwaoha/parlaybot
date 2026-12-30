@@ -5,6 +5,10 @@ reconstructed from file dates, dated backup folders and the strategy spec, so th
 and not a complete history.
 
 ## 2026-12-30
+- Redesigned the dashboard. Every page now shares one frame (`dashboard_shell.py`, `assets/`), refreshes in
+  place without losing filters, and marks prices that changed. Motion turns off with the system's reduced-motion setting.
+- The home page shows the next tip-off and the biggest price moves from the recorded Polymarket lines. When ESPN
+  refuses the schedule request, Polymarket's own game list is shown in its place.
 - Added a recorder that saves NBA prop prices every five minutes, with a dashboard page.
 - Studied whether settled Polymarket lines can replace a stats feed. Hit counts matched about 97%, but the
   purple rules also need minutes, positions and injuries, so the purple recorder stays off.

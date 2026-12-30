@@ -7,6 +7,7 @@ import threading
 import time
 from collections import defaultdict
 from datetime import datetime, timezone, timedelta
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 from .pm_client import PolymarketUS, amount
@@ -171,51 +172,69 @@ def _cumulative_chart(values, points=None):
     if lo == hi:
         lo, hi = lo - 1, hi + 1
     lo, hi = lo - (hi-lo)*.08, hi + (hi-lo)*.08
-    x = lambda i: 64 + (i * 620 / max(len(values)-1, 1))
+    signed = lambda v: ("−" if v < 0 else "+") + f"${abs(v):.2f}"
+    x = lambda i: 64 + (i * 636 / max(len(values)-1, 1))
     y = lambda v: 190 - (v-lo) * 160 / (hi-lo)
-    line_points = " ".join(f"{x(i):.2f},{y(v):.2f}" for i, v in enumerate(values))
-    circles = "".join(f'<circle cx="{x(i):.2f}" cy="{y(v):.2f}" r="4" fill="var(--info)"><title>' +
-        html.escape(f"{_time(points[i]['at']).astimezone(ET).strftime('%Y-%m-%d %I:%M %p')} ET · {points[i]['parlay']} · ${points[i]['pnl']:+.2f}") +
-        '</title></circle>' if points else f'<circle cx="{x(i):.2f}" cy="{y(v):.2f}" r="4" fill="var(--info)"/>' for i,v in enumerate(values))
-    zero = y(0)
-    return ("<svg viewBox='0 0 720 240' role='img' aria-label='Cumulative profit and loss by settled bet' "
-            "style='width:100%;height:auto;min-width:300px'>"
-            f"<line x1='64' y1='{zero:.2f}' x2='684' y2='{zero:.2f}' stroke='var(--dim)' stroke-dasharray='4 4'/>"
-            "<line x1='64' y1='30' x2='64' y2='190' stroke='var(--dim)'/>"
-            "<line x1='64' y1='190' x2='684' y2='190' stroke='var(--dim)'/>"
-            f"<polyline points='{line_points}' fill='none' stroke='var(--info)' stroke-width='3'/>{circles}"
-            f"<g fill='var(--ink)' font-size='12'><text x='2' y='35'>${hi:.2f}</text>"
-            f"<text x='2' y='{zero:.2f}'>$0</text><text x='2' y='190'>${lo:.2f}</text>"
-            f"<text x='64' y='210'>1</text><text x='670' y='210'>{len(values)}</text>"
-            "<text x='320' y='233'>Settled bet number</text><text x='3' y='15'>P&amp;L ($)</text></g></svg>")
+    line = " ".join(f"{x(i):.2f},{y(v):.2f}" for i, v in enumerate(values))
+    marks = []
+    for i, v in enumerate(values):
+        text = f"Bet {i+1} · total {signed(v)}"
+        if points:
+            text = (f"{_time(points[i]['at']).astimezone(ET).strftime('%b %-d, %-I:%M %p')} ET · {points[i]['parlay']} · "
+                    f"{signed(points[i]['pnl'])} · total {signed(v)}")
+        text = html.escape(text, quote=True)
+        marks.append(f'<circle class=hit cx="{x(i):.2f}" cy="{y(v):.2f}" r="5" data-tip="{text}"><title>{text}</title></circle>')
+    zero, last = y(0), len(values)-1
+    end = signed(values[-1])
+    return ("<div class=chart><svg data-chart viewBox='0 0 780 240' role='img' aria-label='Cumulative profit and loss by settled bet'>"
+            f"<path d='M{x(0):.2f} {zero:.2f}L{line.replace(' ', 'L')}L{x(last):.2f} {zero:.2f}Z' fill='var(--info)' opacity='.12'/>"
+            f"<line x1='64' y1='{zero:.2f}' x2='700' y2='{zero:.2f}' stroke='var(--ink-3)' stroke-width='1'/>"
+            f"<polyline class=trace pathLength=1 points='{line}' fill='none' stroke='var(--info)' stroke-width='2' stroke-linejoin='round'/>"
+            f"<circle cx='{x(last):.2f}' cy='{y(values[-1]):.2f}' r='5' fill='var(--info)' stroke='var(--surface)' stroke-width='2'/>{''.join(marks)}"
+            f"<text x='710' y='{y(values[-1])+5:.2f}' style='fill:var(--ink);font-weight:600'>{end}</text>"
+            + (f"<text x='56' y='34' text-anchor='end'>${hi:.2f}</text>" if zero-30 > 16 else "") +
+            f"<text x='56' y='{zero+4:.2f}' text-anchor='end'>$0</text>"
+            + (f"<text x='56' y='194' text-anchor='end'>-${abs(lo):.2f}</text>" if abs(190-zero) > 16 else "")
+            + f"<text x='64' y='212'>1</text><text x='700' y='212' text-anchor='end'>{len(values)}</text>"
+            "<text x='382' y='230' text-anchor='middle'>Settled bet number</text></svg></div>")
 
 
 def _daily_chart(days):
     if not days:
         return "<p class=dim>No settled bets yet.</p>"
-    width = max(720, len(days) * 80 + 90)
+    width = max(780, len(days) * 26 + 90)
     scale = max((abs(v) for _, v in days), default=0) or 1
     slot = (width - 90) / len(days)
+    every = max(1, math.ceil(74 / slot))      # room for a date label
+    thick = min(slot * .7, 34)
     bars = []
     for i, (day, value) in enumerate(days):
-        x = 60 + i * slot
-        h = abs(value) / scale * 75
+        x, h = 60 + i * slot + slot / 2, abs(value) / scale * 75
         top = 105-h if value >= 0 else 105
-        color = "var(--ok)" if value >= 0 else "var(--bad)"
-        label = html.escape(day, quote=True)
-        bars.append(f"<rect x='{x+slot*.15:.2f}' y='{top:.2f}' width='{slot*.7:.2f}' height='{h:.2f}' fill='{color}'><title>{label}: ${value:+.2f}</title></rect>")
-        bars.append(f"<text x='{x+slot/2:.2f}' y='205' text-anchor='middle' fill='var(--ink)' font-size='11'>{label}</text>")
-    return (f"<div style='overflow-x:auto'><svg viewBox='0 0 {width} 230' role='img' aria-label='Daily profit and loss by Eastern date' "
-            f"style='width:100%;min-width:{min(width, 720)}px;height:auto'>"
-            f"<line x1='60' y1='105' x2='{width-30}' y2='105' stroke='var(--dim)'/>"
-            f"<g fill='var(--ink)' font-size='12'><text x='4' y='30'>${scale:.2f}</text><text x='25' y='108'>$0</text>"
-            f"<text x='4' y='185'>-${scale:.2f}</text><text x='{width/2:.0f}' y='225' text-anchor='middle'>Settlement date (ET)</text></g>"
+        name = datetime.fromisoformat(day).strftime("%b %-d")
+        label = html.escape(f"{name}: {'−' if value < 0 else '+'}${abs(value):.2f}", quote=True)
+        bars.append(f"<rect x='{x-thick/2:.2f}' y='{top:.2f}' width='{thick:.2f}' height='{h:.2f}' rx='{min(4, h/2):.1f}' "
+                    f"fill='var(--{'good' if value >= 0 else 'bad'})' data-tip='{label}'><title>{label}</title></rect>")
+        if i % every == 0:
+            bars.append(f"<text x='{x:.2f}' y='205' text-anchor='middle'>{html.escape(name)}</text>")
+    return (f"<div class=chart><svg data-chart viewBox='0 0 {width} 230' role='img' aria-label='Daily profit and loss by Eastern date'>"
+            f"<line x1='60' y1='105' x2='{width-30}' y2='105' stroke='var(--ink-3)'/>"
+            f"<text x='52' y='34' text-anchor='end'>${scale:.2f}</text><text x='52' y='109' text-anchor='end'>$0</text>"
+            f"<text x='52' y='184' text-anchor='end'>-${scale:.2f}</text><text x='{width/2:.0f}' y='226' text-anchor='middle'>Settlement date (ET)</text>"
             + "".join(bars) + "</svg></div>")
+
+
+def _compare(label, n, actual, market):
+    """One row: how often it happened (bar) against what the market price said (tick)."""
+    mark = "" if market is None else f'<u style="left:{min(max(market, 0), 1):.1%}"></u>'
+    said = "—" if market is None else f"{market:.1%}"
+    return (f"<div class=cmp><b>{html.escape(str(label))}</b><div class=bars aria-hidden=true><i style='width:{min(max(actual, 0), 1):.1%}'></i>{mark}</div>"
+            f"<span class=num>hit {actual:.1%} · market {said} · n={n}</span></div>")
 
 
 def render_performance(d, balance=None, scores=None, now=None):
     e = lambda v: html.escape(str(v if v is not None else "—"), quote=True)
-    money = lambda v: f"${v:,.2f}"
+    money = lambda v: ("−" if v < 0 else "") + f"${abs(v):,.2f}"
     percent = lambda v: "—" if v is None else f"{v:+.1%}"
     mode = d["mode"]
     tiles = [(money(d["pnl"]), "Realized P&L"), (percent(d["roi"]), "ROI · P&L / total staked"),
@@ -228,15 +247,18 @@ def render_performance(d, balance=None, scores=None, now=None):
              (str(d["longest_loss"]), "Longest losing streak")]
     if mode == "live":
         tiles.append(("balance unavailable" if balance is None else money(balance), "Polymarket account balance"))
-    out = ["<nav><a href='/performance?mode=live'" + (" aria-current='page'" if mode == "live" else "") + ">Live</a>"
-           "<a href='/performance?mode=paper'" + (" aria-current='page'" if mode == "paper" else "") + ">Paper</a></nav>",
-           "<nav>" + "".join(f"<a href='/performance?mode={mode}&amp;variant={e(d.get('variant') or 'single')}&amp;strategy={s}'>Strategy {s}</a>" for s in ("A","C","B")) + "</nav>",
-           f"<p>Variant: {e(d.get('variant') or 'all')} · Strategy: {e(d.get('strategy') or 'all')} · spec version: {e(d.get('version') or 'all')}</p>",
-           "<div class=tiles>"]
+    def link(label, on=False, **changes):
+        keep = {"mode": mode, "variant": d.get("variant"), "strategy": d.get("strategy"), "version": d.get("version"), "range": d.get("range", "all"), **changes}
+        query = urlencode({key: value for key, value in keep.items() if value is not None})
+        return f"<a href='/performance?{e(query)}'" + (" aria-current='page'" if on else "") + f">{e(label)}</a>"
+    choices = lambda key, options, name: (f"<nav class=seg aria-label='{name}'>" + "".join(link(label, d.get(key) == value, **{key: value}) for value, label in options) + "</nav>")
+    out = ["<div class=segs>", choices("mode", [("live", "Live"), ("paper", "Paper")], "Mode"),
+           choices("strategy", [(None, "All strategies"), ("A", "Strategy A"), ("B", "Strategy B"), ("C", "Strategy C")], "Strategy"),
+           choices("variant", [(None, "All pickers"), ("single", "Single picker"), ("council", "Council")], "Picker"), "</div>",
+           f"<p class=dim>Spec version: {e(d.get('version') or 'all')}</p>" if d.get("version") is not None else "", "<div class=tiles>"]
     out.extend(f"<div class=tile><b>{e(value)}</b><span>{e(label)}</span></div>" for value,label in tiles)
     out.append("</div><div class=card>Realized P&amp;L " + e(money(d['pnl'])) + " · Watchlist hypothetical P&amp;L " + e(money(d['watchlist_pnl'])) + " (" + e(len(d['watchlist'])) + " tracked; not traded)</div>")
-    out.append("<nav><a href='/performance?mode="+e(mode)+"&amp;variant=single'>Single picker</a> <a href='/performance?mode="+e(mode)+"&amp;variant=council'>Council</a></nav>")
-    out.append("<h2>Cumulative P&amp;L</h2><nav>" + " ".join(f"<a href='/performance?mode={e(mode)}&amp;range={span}'" + (" aria-current='page'" if d.get('range','all')==span else '') + f">{label}</a>" for span,label in [('7d','7d'),('30d','30d'),('all','All')]) + "</nav>")
+    out.append("<div class=sec-h><h2>Cumulative P&amp;L</h2>" + choices("range", [("7d", "7 days"), ("30d", "30 days"), ("all", "All")], "Time range") + "</div>")
     now=now or datetime.now(timezone.utc)
     span=d.get('range','all');cutoff=now-timedelta(days=7 if span=='7d' else 30) if span in ('7d','30d') else None
     points=[point for point in d.get('equity',[]) if cutoff is None or _time(point['at'])>=cutoff]
@@ -256,8 +278,9 @@ def render_performance(d, balance=None, scores=None, now=None):
         out.append(f"<h2>Tracked rejected picks</h2><div class=card>{len(tracked)} settled · {won} won · "
                    f"{len(tracked)-won} lost. These were not traded and are excluded from P&amp;L.</div>")
     out.append("<h2>Tier calibration vs market</h2>")
-    for row in d['tier_calibration']:
-        out.append(f"<div class=card>{e(row['tier'])} · n={row['n']} · actual {row['hit_rate']:.1%} · market {row['market']:.1%}</div>")
+    out.append('<p class=dim>The bar is how often it hit. The white mark is what the market price implied.</p>')
+    out.extend(_compare(row['tier'].capitalize(), row['n'], row['hit_rate'], row['market']) for row in d['tier_calibration'])
+    if not d['tier_calibration']:out.append('<p>No settled data yet.</p>')
     blocks=d.get('top2_block_calibration')
     if blocks is not None:
         out.append(f"<div class=card>Top-two stat blocks settled: {blocks['n']} · would have hit: {blocks['hits']}</div>")
@@ -267,9 +290,8 @@ def render_performance(d, balance=None, scores=None, now=None):
         brier="—" if row["brier"] is None else f"{row['brier']:.3f}"
         out.append(f"<div class=card>Strategy {e(row['strategy'])} · settled {row['settled']} · ROI {e(roi)} · Brier {e(brier)}</div>")
     out.append("<h2>Strategy calibration vs market</h2>")
-    for row in d['strategy_calibration']:
-        market = '—' if row['market'] is None else format(row['market'],'.1%')
-        out.append(f"<div class=card>{e(row['strategy'])} · {e(row['variant'] or 'single')} · n={row['n']} · actual {row['hit_rate']:.1%} · market {e(market)}</div>")
+    out.extend(_compare(f"{row['strategy']} · {row['variant'] or 'single'}", row['n'], row['hit_rate'], row['market']) for row in d['strategy_calibration'])
+    if not d['strategy_calibration']:out.append('<p>No settled data yet.</p>')
     out.append("<h2>Breakdowns</h2>")
     for kind,title in [('strategy','Strategy / variant'),('legs','Leg count'),('tier','Leg tier'),('stat','Stat type')]:
         out.append(f"<h3>{e(title)}</h3>")
@@ -277,16 +299,14 @@ def render_performance(d, balance=None, scores=None, now=None):
         if not entries:out.append('<p>No settled data yet.</p>')
         for row in entries:
             if kind in ('tier','stat'):
-                rate=row['wins']/row['n'] if row['n'] else 0
-                market='—' if row['market'] is None else f"{row['market']:.1%}"
-                text=f"{row['label']} · n={row['n']} · hit rate {rate:.1%} · market {market}"
+                out.append(_compare(row['label'], row['n'], row['wins']/row['n'] if row['n'] else 0, row['market']))
+                continue
             else:
-                text=f"{row['label']} · n={row['n']} · wins {row['wins']} · P&L ${row['pnl']:+.2f}"
+                text=f"{row['label']} · n={row['n']} · wins {row['wins']} · P&L {money(row['pnl'])}"
             out.append('<div class=card>'+e(text)+'</div>')
-    out.append('<h2>Recent settled bets and open positions</h2>')
     if not d['settled']:
         out.append('<p>No settled '+e(mode)+' bets yet.</p>')
-    out.append("<h2>Ledger</h2><div style='overflow-x:auto'><table style='width:100%;border-collapse:collapse;min-width:720px'>"
+    out.append("<h2>Ledger</h2><div class=scroll><table style='min-width:760px'>"
                "<thead><tr><th>Date (ET)</th><th>Legs</th><th>Stake</th><th>Price</th><th>Payout</th><th>P&amp;L</th><th>Outcome</th><th>Run</th></tr></thead><tbody>")
     for p in d["open"] + list(reversed(d["settled"])):
         opened = p["status"] in ("FILLED", "UNKNOWN")
@@ -306,7 +326,7 @@ def render_performance(d, balance=None, scores=None, now=None):
         run = f"<a href='/run/{int(p['existing_run_id'])}'>Decision</a>" if p.get("existing_run_id") is not None else "—"
         out.append(f"<tr><td>{e(date)}</td><td>{legs}</td><td>{e(val('cost_usd', '${:.2f}'))}</td>"
                    f"<td>{e(val('fill_price', '{:.3f}'))}</td><td>{e(val('payout_usd', '${:.2f}'))}</td>"
-                   f"<td>{e(val('pnl_usd', '${:+.2f}'))}</td><td>{'OPEN' if opened else e(p['outcome'])}</td><td>{run}</td></tr>")
+                   f"<td>{e(money(_number(p['pnl_usd'])) if _number(p.get('pnl_usd')) is not None else '—')}</td><td>{'OPEN' if opened else e(p['outcome'])}</td><td>{run}</td></tr>")
     if not d["open"] and not d["settled"]:
         out.append("<tr><td colspan='8'>No bets in this mode.</td></tr>")
     out.append("</tbody></table></div>")
