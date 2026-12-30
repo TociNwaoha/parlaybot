@@ -1,0 +1,456 @@
+<title>Parlay Picker</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Inter+Tight:wght@600;700;800&family=JetBrains+Mono:wght@500;600&display=swap">
+<style>
+/* Layout: sticky app bar → scrollable game rail (broadcast-ticker feel) → KPI strip →
+   two columns: parlays (left, primary) + best-legs board (right). Stacks on phones. */
+:root{
+  --bg:#f3f5f8; --surface:#ffffff; --surface-2:#eef1f6; --line:#dde2ea;
+  --ink:#121826; --ink-2:#4a5568; --ink-3:#7a8597;
+  --accent:#2457e6; --accent-soft:#e6ecfd;
+  --premium:#7c3aed; --premium-soft:#f0e9fe;
+  --good:#0f8a5f; --good-soft:#e3f5ed;
+  --warn:#b7791f; --warn-soft:#fbf1df;
+  --bad:#c53030; --bad-soft:#fbe7e7;
+  --live:#d6336c;
+  --f-display:"Inter Tight","Inter",system-ui,sans-serif;
+  --f-body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --f-data:"JetBrains Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+  --r:12px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0d1117; --surface:#151b24; --surface-2:#1c2430; --line:#2a3443;
+  --ink:#e8ecf3; --ink-2:#a9b3c3; --ink-3:#7c8799;
+  --accent:#6e93ff; --accent-soft:#1c2a4d;
+  --premium:#a78bfa; --premium-soft:#2a2045;
+  --good:#3ccf8e; --good-soft:#123326;
+  --warn:#e6b450; --warn-soft:#3a2d12;
+  --bad:#f07474; --bad-soft:#3d1a1a;
+  --live:#ff6b9a; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d1117; --surface:#151b24; --surface-2:#1c2430; --line:#2a3443;
+  --ink:#e8ecf3; --ink-2:#a9b3c3; --ink-3:#7c8799;
+  --accent:#6e93ff; --accent-soft:#1c2a4d;
+  --premium:#a78bfa; --premium-soft:#2a2045;
+  --good:#3ccf8e; --good-soft:#123326;
+  --warn:#e6b450; --warn-soft:#3a2d12;
+  --bad:#f07474; --bad-soft:#3d1a1a;
+  --live:#ff6b9a; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:14px;line-height:1.45}
+.wrap{max-width:1240px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.num{font-family:var(--f-data);font-variant-numeric:tabular-nums}
+a{color:var(--accent);text-decoration:none}
+a:hover{text-decoration:underline}
+button,.btn{font:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+
+/* App bar */
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+.bar{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+.bar .wrap{display:flex;align-items:center;gap:20px;min-height:60px;flex-wrap:wrap;padding-block:8px}
+.brand{display:flex;align-items:center;gap:10px;font-family:var(--f-display);font-weight:800;font-size:18px;letter-spacing:-.01em;color:var(--ink)}
+.mark{width:28px;height:28px;border-radius:8px;background:var(--ink);display:grid;place-items:center}
+.mark svg{display:block}
+nav.tabs{display:flex;gap:2px;flex-wrap:wrap}
+nav.tabs a{padding:7px 12px;border-radius:8px;color:var(--ink-2);font-weight:500}
+nav.tabs a[aria-current="page"]{background:var(--surface-2);color:var(--ink)}
+nav.tabs a:hover{text-decoration:none;color:var(--ink)}
+.bar .spacer{flex:1}
+.status{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--line);color:var(--ink-2);background:var(--surface)}
+.chip .dot{width:7px;height:7px;border-radius:50%}
+.chip.live{color:var(--live);border-color:color-mix(in srgb,var(--live) 35%,transparent)}
+.chip.live .dot{background:var(--live);box-shadow:0 0 0 3px color-mix(in srgb,var(--live) 22%,transparent)}
+.btn-primary{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:600}
+.btn-primary:hover{filter:brightness(1.08)}
+
+/* Section headers */
+.sec-h{display:flex;align-items:baseline;gap:12px;margin:28px 0 12px;flex-wrap:wrap}
+.sec-h h2{font-family:var(--f-display);font-size:18px;font-weight:700;margin:0;letter-spacing:-.01em;text-wrap:balance}
+.sec-h .sub{color:var(--ink-3);font-size:13px}
+.sec-h .right{margin-left:auto}
+
+/* Game rail */
+.days{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
+.day{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--ink-2);border-radius:10px;padding:8px 12px;text-align:left;min-width:92px}
+.day b{display:block;color:var(--ink);font-size:13px}
+.day span{font-size:12px}
+.day[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.day[aria-pressed="true"] b{color:var(--accent)}
+.rail{display:flex;gap:10px;overflow-x:auto;padding:12px 0 6px;scroll-snap-type:x proximity;scrollbar-width:thin}
+.game{flex:none;width:248px;scroll-snap-align:start;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;text-align:left;color:var(--ink);display:grid;gap:8px}
+.game[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.game .meta{display:flex;justify-content:space-between;font-size:12px;color:var(--ink-3)}
+.team{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px}
+.tdot{width:10px;height:10px;border-radius:3px}
+.tname{font-weight:600}
+.tname small{color:var(--ink-3);font-weight:500;margin-left:4px}
+.pct{font-family:var(--f-data);font-size:13px;color:var(--ink-2)}
+.pct.fav{color:var(--ink);font-weight:600}
+.game .foot{display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--ink-3);border-top:1px solid var(--line);padding-top:8px}
+.props-ok{color:var(--good);font-weight:600}
+.props-wait{color:var(--ink-3)}
+.tag{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:5px;background:var(--surface-2);color:var(--ink-2)}
+.tag.clash{background:var(--accent-soft);color:var(--accent)}
+.tag.blow{background:var(--warn-soft);color:var(--warn)}
+
+/* KPI strip */
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-top:20px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.kpi .k{font-size:12px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+.kpi .v{font-family:var(--f-display);font-size:26px;font-weight:700;margin-top:4px;letter-spacing:-.02em}
+.kpi .n{font-size:12px;color:var(--ink-3);margin-top:2px}
+.pos{color:var(--good)} .neg{color:var(--bad)}
+
+/* Main grid */
+.main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:20px;align-items:start}
+.col{min-width:0}
+
+/* Filters */
+.filters{display:flex;gap:6px;flex-wrap:wrap}
+.fbtn{border:1px solid var(--line);background:var(--surface);color:var(--ink-2);border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600}
+.fbtn[aria-pressed="true"]{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+
+/* Parlay cards */
+.parlays{display:grid;gap:12px}
+.parlay{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.p-head{display:flex;gap:10px;align-items:flex-start;padding:14px 16px 10px;flex-wrap:wrap}
+.p-title{min-width:0;flex:1}
+.p-title .strat{font-size:12px;font-weight:700;color:var(--ink-3);text-transform:uppercase;letter-spacing:.05em}
+.p-title h3{margin:2px 0 0;font-size:15px;font-weight:600}
+.pill{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.pill.await{background:var(--accent-soft);color:var(--accent)}
+.pill.watch{background:var(--warn-soft);color:var(--warn)}
+.pill.won{background:var(--good-soft);color:var(--good)}
+.pill.rej{background:var(--surface-2);color:var(--ink-3)}
+.p-odds{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line);border-block:1px solid var(--line)}
+.p-odds div{background:var(--surface-2);padding:10px 14px}
+.p-odds .k{font-size:11px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+.p-odds .v{font-family:var(--f-data);font-size:16px;font-weight:600;margin-top:2px}
+.p-odds .v small{font-size:12px;color:var(--ink-3);font-weight:500}
+.legs{list-style:none;margin:0;padding:4px 0}
+.leg{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:12px;align-items:center;padding:9px 16px}
+.leg + .leg{border-top:1px solid var(--line)}
+.av{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:12px;color:#fff;position:relative}
+.av.ml{border-radius:9px}
+.av .tier{position:absolute;right:-2px;bottom:-2px;width:12px;height:12px;border-radius:50%;border:2px solid var(--surface)}
+.leg .who{min-width:0}
+.leg .who b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.leg .who span{color:var(--ink-3);font-size:12px}
+.leg .line{text-align:right}
+.leg .line b{display:block;font-family:var(--f-data);font-size:14px}
+.leg .line span{font-family:var(--f-data);font-size:12px;color:var(--ink-3)}
+.margin{font-family:var(--f-data);font-size:12px;font-weight:600}
+.p-foot{display:flex;gap:14px;align-items:center;padding:10px 16px;border-top:1px solid var(--line);flex-wrap:wrap;font-size:13px}
+.p-foot .need{color:var(--ink-2)}
+.p-foot .need b{font-family:var(--f-data);color:var(--ink)}
+.p-foot .spacer{flex:1}
+.p-actions{display:flex;gap:8px}
+.btn-ghost{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;padding:6px 12px;font-weight:600;font-size:13px}
+.btn-ok{border:0;background:var(--good);color:#fff;border-radius:8px;padding:6px 12px;font-weight:600;font-size:13px}
+details.why{border-top:1px solid var(--line)}
+details.why summary{padding:10px 16px;cursor:pointer;color:var(--ink-2);font-weight:600;font-size:13px;list-style:none}
+details.why summary::-webkit-details-marker{display:none}
+details.why summary::before{content:"▸ ";color:var(--ink-3)}
+details.why[open] summary::before{content:"▾ "}
+.council{display:grid;gap:8px;padding:0 16px 14px}
+.voice{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;font-size:13px}
+.voice b{color:var(--ink-3);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em;padding-top:1px}
+.voice.skeptic p{color:var(--ink)}
+.voice p{margin:0;color:var(--ink-2)}
+
+/* Leg board */
+.board{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden}
+.board-h{display:flex;gap:8px;align-items:center;padding:12px 14px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.legrow{display:grid;grid-template-columns:36px minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 14px}
+.legrow + .legrow{border-top:1px solid var(--line)}
+.legrow .who b{display:block;font-weight:600}
+.legrow .who .sub{color:var(--ink-3);font-size:12px}
+.legrow .stats{display:flex;gap:12px;align-items:center;margin-top:6px;flex-wrap:wrap;font-size:12px;color:var(--ink-3)}
+.legrow .stats .num{color:var(--ink-2)}
+.hits{display:inline-flex;gap:2px;vertical-align:middle}
+.hits i{width:5px;height:12px;border-radius:2px;background:var(--good)}
+.hits i.m{background:var(--line)}
+.price{text-align:right}
+.price b{display:block;font-family:var(--f-data);font-size:15px}
+.price .ln{display:inline-block;margin-top:3px;font-family:var(--f-data);font-size:12px;font-weight:600;padding:2px 7px;border-radius:6px;background:var(--surface-2);color:var(--ink)}
+.badge{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:2px 7px;border-radius:5px}
+.badge.prem{background:var(--premium-soft);color:var(--premium)}
+.badge.green{background:var(--good-soft);color:var(--good)}
+.badge.yellow{background:var(--warn-soft);color:var(--warn)}
+.reason{font-size:12px;color:var(--warn);margin-top:4px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:var(--ink-3);padding:10px 14px;border-top:1px solid var(--line)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{width:8px;height:8px;border-radius:50%}
+.empty{padding:28px 14px;text-align:center;color:var(--ink-3)}
+
+.sample{margin:28px 0 40px;padding:12px 14px;border:1px dashed var(--line);border-radius:var(--r);color:var(--ink-3);font-size:12.5px}
+
+@media (max-width:980px){.main{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .bar .status .chip:not(.live){display:none}
+  .voice{grid-template-columns:minmax(0,1fr);gap:2px}
+  .p-odds .v{font-size:14px}
+}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+</style>
+
+<header class="bar">
+  <div class="wrap">
+    <div class="brand">
+      <span class="mark" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16"><rect x="1" y="9" width="3" height="6" rx="1" fill="#fff"/><rect x="6.5" y="5" width="3" height="10" rx="1" fill="#fff"/><rect x="12" y="1" width="3" height="14" rx="1" fill="#7c9cff"/></svg></span>
+      Parlay Picker
+    </div>
+    <nav class="tabs" aria-label="Sections">
+      <a href="#" aria-current="page">Today</a>
+      <a href="#board">Prop board</a>
+      <a href="#parlays">Parlays</a>
+      <a href="#">Performance</a>
+      <a href="#">Runs</a>
+      <a href="#">Agents</a>
+    </nav>
+    <div class="spacer"></div>
+    <div class="status">
+      <span class="chip live"><span class="dot"></span>Strategy A live · $2</span>
+      <span class="chip">B, C paper</span>
+      <span class="chip">Updated 5:47 PM</span>
+      <button class="btn-primary" type="button" id="run-now">Run now</button>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+  <!-- Games -->
+  <div class="sec-h">
+    <h2>NBA games</h2>
+    <span class="sub">Moneyline shows the market's win chance on Polymarket</span>
+  </div>
+  <div class="days" role="group" aria-label="Pick a day" id="days"></div>
+  <div class="rail" id="rail" role="group" aria-label="Games"></div>
+
+  <!-- KPIs -->
+  <section class="kpis" aria-label="Summary">
+    <div class="kpi"><div class="k">Picks today</div><div class="v num">3</div><div class="n">1 awaiting approval · 1 watchlist</div></div>
+    <div class="kpi"><div class="k">Premium legs</div><div class="v num">9</div><div class="n">of 54 that passed the filters</div></div>
+    <div class="kpi"><div class="k">Live P&amp;L · season</div><div class="v num neg">−$2.00</div><div class="n">1 settled bet · too few to judge</div></div>
+    <div class="kpi"><div class="k">Premium hit rate</div><div class="v num">100%</div><div class="n">7 of 7 legs · tracked since Nov 19</div></div>
+  </section>
+
+  <div class="main">
+    <!-- Parlays -->
+    <section class="col" id="parlays">
+      <div class="sec-h">
+        <h2>Today's parlays</h2>
+        <span class="sub" id="parlay-scope">All games</span>
+        <div class="filters right" role="group" aria-label="Strategy">
+          <button class="fbtn" aria-pressed="true" data-strat="all" type="button">All</button>
+          <button class="fbtn" aria-pressed="false" data-strat="A" type="button">A · Same game</button>
+          <button class="fbtn" aria-pressed="false" data-strat="C" type="button">C · Props</button>
+        </div>
+      </div>
+      <div class="parlays" id="parlay-list"></div>
+    </section>
+
+    <!-- Leg board -->
+    <section class="col" id="board">
+      <div class="sec-h">
+        <h2>Best legs</h2>
+        <span class="sub">Ranked by value, then cushion</span>
+      </div>
+      <div class="board">
+        <div class="board-h">
+          <div class="filters" role="group" aria-label="Tier" id="tier-filters">
+            <button class="fbtn" aria-pressed="true" data-tier="all" type="button">All</button>
+            <button class="fbtn" aria-pressed="false" data-tier="premium" type="button">Premium</button>
+            <button class="fbtn" aria-pressed="false" data-tier="green" type="button">Green</button>
+            <button class="fbtn" aria-pressed="false" data-tier="yellow" type="button">Watch</button>
+          </div>
+          <div class="filters" role="group" aria-label="Stat" id="stat-filters" style="margin-left:auto">
+            <button class="fbtn" aria-pressed="true" data-stat="all" type="button">Any stat</button>
+            <button class="fbtn" aria-pressed="false" data-stat="PTS" type="button">PTS</button>
+            <button class="fbtn" aria-pressed="false" data-stat="REB" type="button">REB</button>
+            <button class="fbtn" aria-pressed="false" data-stat="AST" type="button">AST</button>
+            <button class="fbtn" aria-pressed="false" data-stat="PRA" type="button">PRA</button>
+          </div>
+        </div>
+        <div id="leg-list"></div>
+        <div class="legend">
+          <span><i style="background:var(--premium)"></i>Premium: star or 30+ min starter, his stat, 9/10 and 13/15, steady</span>
+          <span><i style="background:var(--good)"></i>Green: passes every filter</span>
+          <span><i style="background:var(--warn)"></i>Watch: one caution, reason shown</span>
+          <span><span class="hits"><i></i><i class="m"></i></span>last 10 games</span>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <p class="sample">Mockup with illustrative sample data loosely based on the Nov 19 slate; some lines and numbers are made up for the layout. Approvals happen in Telegram until private dashboard access is set up; the Approve button here shows the planned flow.</p>
+</main>
+
+<script>
+const TEAM = {
+  SAS:{c:"#7b8590",n:"Spurs"}, LAC:{c:"#c8102e",n:"Clippers"}, NYK:{c:"#006bb6",n:"Knicks"},
+  MIN:{c:"#236192",n:"Timberwolves"}, GSW:{c:"#1d428a",n:"Warriors"}, MEM:{c:"#5d76a9",n:"Grizzlies"},
+  POR:{c:"#e03a3e",n:"Trail Blazers"}, MIL:{c:"#00471b",n:"Bucks"}
+};
+const DAYS = [
+  {id:"thu",label:"Today",date:"Thu, Nov 19",count:4},
+  {id:"fri",label:"Tomorrow",date:"Fri, Nov 20",count:9},
+  {id:"sat",label:"Saturday",date:"Nov 21",count:7},
+  {id:"sun",label:"Sunday",date:"Nov 22",count:10},
+  {id:"mon",label:"Monday",date:"Nov 23",count:6},
+  {id:"tue",label:"Tuesday",date:"Nov 24",count:8},
+  {id:"wed",label:"Wednesday",date:"Nov 25",count:11}
+];
+const GAMES = [
+  {id:"lac-sas",away:"LAC",home:"SAS",tip:"8:00 PM",pa:12,ph:88,spread:"SAS −15.5",props:212,tag:["blow","Blowout watch"]},
+  {id:"nyk-min",away:"NYK",home:"MIN",tip:"8:00 PM",pa:52,ph:48,spread:"Close",props:268,tag:["clash","Contender clash"]},
+  {id:"gsw-mem",away:"GSW",home:"MEM",tip:"8:00 PM",pa:32,ph:68,spread:"MEM fav",props:244,tag:null},
+  {id:"por-mil",away:"POR",home:"MIL",tip:"8:00 PM",pa:81,ph:19,spread:"POR fav",props:232,tag:null}
+];
+const LEGS = [
+  {p:"Victor Wembanyama",t:"SAS",g:"lac-sas",opp:"vs LAC",stat:"PTS",line:"20+",price:.84,h10:8,h15:"12/15",med:29.5,cush:32,cv:.21,tier:"premium"},
+  {p:"Karl-Anthony Towns",t:"NYK",g:"nyk-min",opp:"@ MIN",stat:"REB",line:"8+",price:.92,h10:10,h15:"14/14",med:14.0,cush:43,cv:.18,tier:"premium"},
+  {p:"Jalen Brunson",t:"NYK",g:"nyk-min",opp:"@ MIN",stat:"PTS",line:"15+",price:.93,h10:10,h15:"14/14",med:29.5,cush:49,cv:.19,tier:"premium"},
+  {p:"Cameron Boozer",t:"MEM",g:"gsw-mem",opp:"vs GSW",stat:"REB",line:"6+",price:.85,h10:10,h15:"15/15",med:8.5,cush:29,cv:.22,tier:"premium"},
+  {p:"Jaden McDaniels",t:"MIN",g:"nyk-min",opp:"vs NYK",stat:"PTS",line:"10+",price:.86,h10:10,h15:"15/15",med:17.0,cush:41,cv:.26,tier:"premium"},
+  {p:"Victor Wembanyama",t:"SAS",g:"lac-sas",opp:"vs LAC",stat:"REB",line:"8+",price:.87,h10:8,h15:"12/15",med:11.0,cush:27,cv:.24,tier:"green"},
+  {p:"Stephon Castle",t:"SAS",g:"lac-sas",opp:"vs LAC",stat:"AST",line:"4+",price:.91,h10:8,h15:"12/15",med:5.5,cush:27,cv:.27,tier:"green"},
+  {p:"Karl-Anthony Towns",t:"NYK",g:"nyk-min",opp:"@ MIN",stat:"PRA",line:"30+",price:.84,h10:10,h15:"14/14",med:40.0,cush:25,cv:.17,tier:"premium"},
+  {p:"Darius Garland",t:"LAC",g:"lac-sas",opp:"@ SAS",stat:"AST",line:"4+",price:.87,h10:10,h15:"13/13",med:7.0,cush:43,cv:.25,tier:"yellow",why:"Blowout watch: Clippers are 15.5-point underdogs"},
+  {p:"Ayo Dosunmu",t:"MIN",g:"nyk-min",opp:"vs NYK",stat:"PTS",line:"15+",price:.71,h10:9,h15:"11/15",med:18.0,cush:17,cv:.34,tier:"yellow",why:"Teammate returning: Kuminga back tonight, same scoring role"}
+];
+const PARLAYS = [
+  {strat:"A",label:"A · Same game",game:"lac-sas",title:"Spurs vs Clippers",status:["await","Awaiting approval · Live"],
+   price:.585,need:59.7,council:70,
+   legs:[{ml:true,t:"SAS",name:"Spurs to win",sub:"Moneyline",price:.88},
+         {t:"SAS",name:"Victor Wembanyama",sub:"Points",ln:"20+ PTS",price:.84,tier:"premium"},
+         {t:"SAS",name:"Victor Wembanyama",sub:"Rebounds",ln:"8+ REB",price:.87,tier:"green"},
+         {t:"SAS",name:"Stephon Castle",sub:"Assists",ln:"4+ AST",price:.91,tier:"green"}],
+   why:[["Lineup","No Spurs absences. Castle is Wembanyama's primary passer; 12 assists in his last two."],
+        ["Stats","Wembanyama 20+ points in 8 of 10, median 29.5. Line sits 32% below it."],
+        ["Matchup","Spread 15.5: blowout watch. Star line kept at 68% of median, so a 3-quarter night still clears 20."],
+        ["Skeptic","Weakest leg: Wembanyama rebounds. Clippers go small, he sits early and finishes with 7."],
+        ["Judge","Same-script parlay: Spurs win built on Wembanyama and Castle. Council 70% against a 58.5% price."]]},
+  {strat:"A",label:"A · Same game",game:"nyk-min",title:"Knicks vs Timberwolves",status:["watch","Watchlist · edge +1.4%"],
+   price:.657,need:67.0,council:70,
+   legs:[{t:"NYK",name:"Jalen Brunson",sub:"Pts + reb + ast",ln:"25+ PRA",price:.91,tier:"premium"},
+         {t:"NYK",name:"Karl-Anthony Towns",sub:"Pts + reb + ast",ln:"30+ PRA",price:.84,tier:"premium"},
+         {t:"MIN",name:"Jaden McDaniels",sub:"Points",ln:"10+ PTS",price:.86,tier:"premium"}],
+   why:[["Matchup","Contender clash, close spread: starters play full minutes. Moneyline skipped."],
+        ["Skeptic","Weakest leg: McDaniels. Wolves run offense through others and he takes 7 shots."],
+        ["Judge","Good legs, but the market already prices them near 70%. Edge +1.4%, under the 4% bar."]]},
+  {strat:"C",label:"C · Props, any game",game:null,title:"Three-game props",status:["won","Won · paper"],
+   price:.576,need:60.6,council:82,
+   legs:[{t:"MIN",name:"Jaden McDaniels",sub:"Pts + reb + ast",ln:"20+ PRA",price:.77,tier:"premium",actual:"21",m:"+1"},
+         {t:"MEM",name:"Cameron Boozer",sub:"Rebounds",ln:"6+ REB",price:.85,tier:"premium",actual:"6",m:"+0"},
+         {t:"SAS",name:"Victor Wembanyama",sub:"Rebounds",ln:"8+ REB",price:.87,tier:"green",actual:"11",m:"+3"}],
+   why:[["Skeptic","Weakest leg: Wembanyama rebounds. Two games under 8 in the last 15."],
+        ["Result","Hit, but by thin margins: McDaniels by 1, Boozer exactly on the line."]]}
+];
+
+const ini = n => n.split(" ").map(w=>w[0]).slice(0,2).join("");
+const tierColor = t => t==="premium"?"var(--premium)":t==="green"?"var(--good)":t==="yellow"?"var(--warn)":"transparent";
+const esc = s => String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const state = {day:"thu",game:null,strat:"all",tier:"all",stat:"all"};
+
+function renderDays(){
+  document.getElementById("days").innerHTML = DAYS.map(d=>
+    `<button class="day" type="button" aria-pressed="${d.id===state.day}" data-day="${d.id}"><b>${d.label}</b><span>${d.date} · ${d.count} games</span></button>`).join("");
+}
+function teamRow(code,pct,fav){
+  const t=TEAM[code];
+  return `<div class="team"><span class="tdot" style="background:${t.c}"></span><span class="tname">${code}<small>${t.n}</small></span><span class="pct ${fav?"fav":""}">${pct}%</span></div>`;
+}
+function renderRail(){
+  const rail=document.getElementById("rail");
+  if(state.day!=="thu"){
+    const d=DAYS.find(x=>x.id===state.day);
+    rail.innerHTML=`<div class="game" style="width:100%;max-width:520px"><div class="meta"><span>${d.date}</span><span>${d.count} games</span></div><div class="props-wait">Player props usually post on game day. Prices and props fill in here as Polymarket lists them.</div></div>`;
+    return;
+  }
+  rail.innerHTML = GAMES.map(g=>`
+    <button class="game" type="button" aria-pressed="${state.game===g.id}" data-game="${g.id}">
+      <div class="meta"><span>${g.tip}</span><span>${g.spread}</span></div>
+      ${teamRow(g.away,g.pa,g.pa>g.ph)}
+      ${teamRow(g.home,g.ph,g.ph>g.pa)}
+      <div class="foot"><span class="props-ok">${g.props} props</span>${g.tag?`<span class="tag ${g.tag[0]}">${g.tag[1]}</span>`:"<span></span>"}</div>
+    </button>`).join("");
+}
+function legAvatar(l){
+  const c=TEAM[l.t].c;
+  return `<span class="av ${l.ml?"ml":""}" style="background:${c}">${l.ml?l.t:ini(l.name)}${l.tier?`<span class="tier" style="background:${tierColor(l.tier)}"></span>`:""}</span>`;
+}
+function renderParlays(){
+  const list=PARLAYS.filter(p=>(state.strat==="all"||p.strat===state.strat)&&(!state.game||p.game===state.game||(p.game===null&&p.legs.some(()=>false))));
+  document.getElementById("parlay-scope").textContent = state.game?GAMES.find(g=>g.id===state.game).away+" @ "+GAMES.find(g=>g.id===state.game).home:"All games";
+  const el=document.getElementById("parlay-list");
+  if(!list.length){el.innerHTML=`<div class="parlay"><div class="empty">No parlays for this game. Clear the game filter to see all.</div></div>`;return;}
+  el.innerHTML=list.map(p=>`
+    <article class="parlay">
+      <div class="p-head">
+        <div class="p-title"><div class="strat">${p.label}</div><h3>${esc(p.title)}</h3></div>
+        <span class="pill ${p.status[0]}">${p.status[1]}</span>
+      </div>
+      <div class="p-odds">
+        <div><div class="k">Pays</div><div class="v">${(1/p.price).toFixed(2)}x <small>@ ${p.price.toFixed(3)}</small></div></div>
+        <div><div class="k">Needs to hit</div><div class="v">${p.need.toFixed(1)}%</div></div>
+        <div><div class="k">Council says</div><div class="v">${p.council}%</div></div>
+      </div>
+      <ul class="legs">${p.legs.map(l=>`
+        <li class="leg">${legAvatar(l)}
+          <div class="who"><b>${esc(l.name)}</b><span>${l.ml?esc(TEAM[l.t].n)+" moneyline":l.t+" · "+esc(l.sub)}</span></div>
+          <div class="line"><b>${l.ml?"Win":l.ln}</b>${l.actual?`<span class="margin pos">${l.actual} · ${l.m}</span>`:`<span>${Math.round(l.price*100)}%</span>`}</div>
+        </li>`).join("")}</ul>
+      <div class="p-foot">
+        <span class="need">${p.legs.length} legs</span>
+        <a href="https://polymarket.us/sports/nba" rel="noopener">Open on Polymarket</a>
+        <span class="spacer"></span>
+        ${p.status[0]==="await"?`<div class="p-actions"><button class="btn-ghost" type="button">Decline</button><button class="btn-ok" type="button">Approve $2</button></div>`:""}
+      </div>
+      <details class="why"><summary>How the council decided</summary>
+        <div class="council">${p.why.map(([who,txt])=>`<div class="voice ${who==="Skeptic"?"skeptic":""}"><b>${who}</b><p>${esc(txt)}</p></div>`).join("")}</div>
+      </details>
+    </article>`).join("");
+}
+function renderLegs(){
+  const order={premium:0,green:1,yellow:2};
+  const list=LEGS.filter(l=>(state.tier==="all"||l.tier===state.tier)&&(state.stat==="all"||l.stat===state.stat)&&(!state.game||l.g===state.game))
+    .sort((a,b)=>{const va=(a.price>=.70&&a.price<=.88)?0:1,vb=(b.price>=.70&&b.price<=.88)?0:1;return order[a.tier]-order[b.tier]||va-vb||b.cush-a.cush;});
+  const el=document.getElementById("leg-list");
+  if(!list.length){el.innerHTML=`<div class="empty">No legs match these filters.</div>`;return;}
+  el.innerHTML=list.map(l=>{
+    const hits=Array.from({length:10},(_,i)=>`<i class="${i<l.h10?"":"m"}"></i>`).join("");
+    const badge=l.tier==="premium"?`<span class="badge prem">Premium</span>`:l.tier==="green"?`<span class="badge green">Green</span>`:`<span class="badge yellow">Watch</span>`;
+    return `<div class="legrow">
+      <span class="av" style="background:${TEAM[l.t].c}">${ini(l.p)}<span class="tier" style="background:${tierColor(l.tier)}"></span></span>
+      <div class="who" style="min-width:0">
+        <b>${esc(l.p)}</b>
+        <div class="sub">${l.t} ${l.opp} · ${badge}</div>
+        <div class="stats">
+          <span class="hits" title="${l.h10} of last 10">${hits}</span>
+          <span><span class="num">${l.h10}/10</span> · <span class="num">${l.h15}</span></span>
+          <span>median <span class="num">${l.med}</span></span>
+          <span>cushion <span class="num">${l.cush}%</span></span>
+          <span>swing <span class="num">${l.cv.toFixed(2)}</span></span>
+        </div>
+        ${l.why?`<div class="reason">${esc(l.why)}</div>`:""}
+      </div>
+      <div class="price"><b>${Math.round(l.price*100)}%</b><span class="ln">${l.stat} ${l.line}</span></div>
+    </div>`;}).join("");
+}
+function renderAll(){renderDays();renderRail();renderParlays();renderLegs();}
+document.addEventListener("click",e=>{
+  const d=e.target.closest("[data-day]"); if(d){state.day=d.dataset.day;state.game=null;renderAll();return;}
+  const g=e.target.closest("[data-game]"); if(g){state.game=state.game===g.dataset.game?null:g.dataset.game;renderAll();return;}
+  const s=e.target.closest("[data-strat]"); if(s){state.strat=s.dataset.strat;document.querySelectorAll("[data-strat]").forEach(b=>b.setAttribute("aria-pressed",b===s));renderParlays();return;}
+  const t=e.target.closest("[data-tier]"); if(t){state.tier=t.dataset.tier;document.querySelectorAll("[data-tier]").forEach(b=>b.setAttribute("aria-pressed",b===t));renderLegs();return;}
+  const st=e.target.closest("[data-stat]"); if(st){state.stat=st.dataset.stat;document.querySelectorAll("[data-stat]").forEach(b=>b.setAttribute("aria-pressed",b===st));renderLegs();return;}
+  if(e.target.id==="run-now"){e.target.textContent="Running…";setTimeout(()=>{e.target.textContent="Run now"},1600);}
+});
+renderAll();
+</script>

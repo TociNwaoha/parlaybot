@@ -1,0 +1,43 @@
+# secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+id_*
+credentials*.json
+
+# databases and run data
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite3-*
+*.db-wal
+*.db-shm
+data/
+KILL
+
+# logs and backups
+logs/
+*.log
+/backup-before-*/
+/.env.backup-*
+/.*-staging/
+/.*-20[0-9][0-9]*Z/
+*.py.backup-*
+*.bak
+*.zip
+
+# python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# macOS
+.DS_Store
+._*
