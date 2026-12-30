@@ -1,0 +1,40 @@
+# Development log
+
+The project was not under version control before December 30, 2026. Earlier entries are
+reconstructed from file dates, dated backup folders and the strategy spec, so they are a summary
+and not a complete history.
+
+## 2026-12-30
+- Added a recorder that saves NBA prop prices every five minutes, with a dashboard page.
+- Moved the source into Git, replaced server-specific values, and added CI and documentation.
+
+## 2026-12-29
+- Added a script that fetches exchange settlements for legs that were never settled, and corrected
+  game dates for night games, which fall on the next day in UTC.
+- Measured 26,104 settled legs. Purple props were 8.4 points ahead after fees on 101 props. Purple and
+  green together failed because the edge was zero in the first half of the period.
+- Built the purple paper test, with its pass mark fixed in advance. It has not been started.
+
+## 2026-12-20
+- Restricted the dashboard to the server's own loopback address.
+
+## 2026-11-24 to 2026-11-25
+- Added manual betting behind its own switch, a PIN and an address check.
+- Wrote the strategy D rules for role-player unders. The slate run does not use them.
+
+## 2026-11-22 to 2026-11-23
+- Added model usage accounting and token and dollar caps.
+- Shortened the council's inputs and set output limits per role.
+
+## 2026-11-20 to 2026-11-21
+- Strategy spec v1.4: the purple tier, a check that a stat is the player's job, and roster grounding
+  after models named players who were not in the game.
+- Redesigned the dashboard, and made picks expire when a game starts.
+
+## 2026-11-17 to 2026-11-19
+- Wrote the strategy spec and moved the objective rules into code, ahead of any model.
+- Added performance pages, run history, nightly backups and the prop availability recorder.
+
+## 2026-11-10 to 2026-11-15
+- First version: market discovery, one picker, the pricer, risk limits, Telegram approval, paper fills and settlement.
+- Made ESPN the default research source.
