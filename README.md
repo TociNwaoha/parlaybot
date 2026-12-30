@@ -9,6 +9,10 @@ is stored and settled, including what it rejected, so the results can be measure
 
 **It has not shown a profit, and it has never placed a real-money bet.** Live trading is switched off.
 
+![Dashboard home page with sample data](docs/images/dashboard-home.png)
+
+_The dashboard, shown with made-up players and prices._
+
 ## How a pick flows through the system
 
 ```mermaid
