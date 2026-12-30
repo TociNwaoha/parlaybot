@@ -9,3 +9,4 @@
 | [5](0005-stats-source.md) | Do not depend on a BALLDONTLIE key |
 | [6](0006-stop-hit-count-v1.md) | Stop Hit count v1 after its historical test |
 | [7](0007-light-purple-paper-test.md) | Paper test a lighter purple with free data |
+| [8](0008-stop-swing-v1.md) | Stop Swing v1 before a paper test |
