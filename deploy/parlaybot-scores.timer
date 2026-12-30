@@ -1,0 +1,10 @@
+[Unit]
+Description=Record live NBA scores every minute
+
+[Timer]
+OnCalendar=*:*:25
+AccuracySec=1s
+Unit=parlaybot-scores.service
+
+[Install]
+WantedBy=timers.target

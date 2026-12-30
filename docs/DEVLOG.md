@@ -20,6 +20,8 @@ and not a complete history.
 - Added a daily Telegram alert for a missing injury list or a failed Light purple entry check.
 - Tested Swing v1, which buys an early-trailing favorite and sells on the comeback. It lost 6.4 cents per contract after fees on
   132 past trades (95% range -8.8 to -4.1), so no paper test was started.
+- Added a recorder that saves live NBA scores beside the moneyline price every minute, and wrote the Swing v2 rules
+  before any score was recorded.
 - Moved the source into Git, replaced server-specific values, and added CI and documentation.
 
 ## 2026-12-29
