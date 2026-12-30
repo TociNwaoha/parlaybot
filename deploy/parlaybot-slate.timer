@@ -1,0 +1,12 @@
+[Unit]
+Description=Run the parlaybot slate before NBA games
+
+[Timer]
+# 12:15 ET catches afternoon/weekend games; 17:45 ET runs after most injury news,
+# before 7pm tips. Same legs are never sent twice in a day.
+OnCalendar=*-*-* 12:15:00 America/New_York
+OnCalendar=*-*-* 17:45:00 America/New_York
+Persistent=false
+
+[Install]
+WantedBy=timers.target

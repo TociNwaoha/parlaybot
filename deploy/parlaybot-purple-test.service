@@ -1,0 +1,13 @@
+[Unit]
+Description=Record paper-only purple props
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/parlaybot
+Environment=PARLAYBOT_HOME=/opt/parlaybot
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/parlaybot/.venv/bin/python -m parlaybot.purple_test record
+TimeoutStartSec=1500

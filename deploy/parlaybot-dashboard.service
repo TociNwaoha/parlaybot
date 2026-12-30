@@ -1,0 +1,17 @@
+[Unit]
+Description=parlaybot read-only dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__DEST__
+Environment=PARLAYBOT_HOME=__DEST__
+Environment=PYTHONUNBUFFERED=1
+ExecStart=__DEST__/.venv/bin/python -m parlaybot dashboard
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Record NBA player prop availability hourly
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+Unit=parlaybot-propwatch.service
+
+[Install]
+WantedBy=timers.target

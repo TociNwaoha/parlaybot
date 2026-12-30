@@ -1,0 +1,11 @@
+[Unit]
+Description=Write parlaybot slate report %i
+After=network.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/parlaybot
+Environment=PARLAYBOT_HOME=/opt/parlaybot
+ExecStart=/opt/parlaybot/.venv/bin/python -m parlaybot.slate_report %i
+ExecStartPost=/usr/bin/systemctl disable parlaybot-report@%i.timer

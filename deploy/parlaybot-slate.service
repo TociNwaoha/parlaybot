@@ -1,0 +1,13 @@
+[Unit]
+Description=parlaybot nightly NBA slate (research, pick, price, send for approval)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=__USER__
+WorkingDirectory=__DEST__
+Environment=PARLAYBOT_HOME=__DEST__
+Environment=PYTHONUNBUFFERED=1
+ExecStart=__DEST__/.venv/bin/python -m parlaybot slate
+TimeoutStartSec=900

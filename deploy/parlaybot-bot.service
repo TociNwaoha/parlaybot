@@ -1,0 +1,17 @@
+[Unit]
+Description=parlaybot Telegram approvals, execution and settlement
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__DEST__
+Environment=PARLAYBOT_HOME=__DEST__
+Environment=PYTHONUNBUFFERED=1
+ExecStart=__DEST__/.venv/bin/python -m parlaybot bot
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

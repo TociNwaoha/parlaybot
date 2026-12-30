@@ -1,0 +1,13 @@
+[Unit]
+Description=Settle paper-only purple props from Polymarket results
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/opt/parlaybot
+Environment=PARLAYBOT_HOME=/opt/parlaybot
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/parlaybot/.venv/bin/python -m parlaybot.purple_test settle
+TimeoutStartSec=600

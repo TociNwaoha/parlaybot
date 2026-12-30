@@ -1,0 +1,10 @@
+[Unit]
+Description=Record NBA player prop availability
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/parlaybot
+ExecStart=/opt/parlaybot/.venv/bin/python -m parlaybot propwatch
+TimeoutStartSec=300

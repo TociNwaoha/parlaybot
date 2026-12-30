@@ -1,0 +1,10 @@
+[Unit]
+Description=Record NBA player prop prices every 5 minutes
+
+[Timer]
+OnCalendar=*:02/5
+AccuracySec=5s
+Unit=parlaybot-lines.service
+
+[Install]
+WantedBy=timers.target

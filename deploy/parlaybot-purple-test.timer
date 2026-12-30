@@ -1,0 +1,10 @@
+[Unit]
+Description=Record paper-only purple props at 12:15 and 17:45 ET
+
+[Timer]
+OnCalendar=*-*-* 12:15:00 America/New_York
+OnCalendar=*-*-* 17:45:00 America/New_York
+Persistent=false
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,10 @@
+[Unit]
+Description=Write report 20 minutes after parlaybot slate %i
+
+[Timer]
+OnActiveSec=20min
+AccuracySec=1s
+Unit=parlaybot-report@%i.service
+
+[Install]
+WantedBy=timers.target
