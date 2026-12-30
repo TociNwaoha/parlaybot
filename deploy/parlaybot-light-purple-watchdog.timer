@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the Light purple paper test daily at 17:40 ET
+
+[Timer]
+OnCalendar=*-*-* 17:40:00 America/New_York
+AccuracySec=5s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

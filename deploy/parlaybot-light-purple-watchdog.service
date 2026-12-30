@@ -1,0 +1,11 @@
+[Unit]
+Description=Alert if the Light purple paper test is missing its injury list or failed last evening
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/parlaybot
+Environment=PARLAYBOT_HOME=/opt/parlaybot
+ExecStart=/opt/parlaybot/.venv/bin/python -m parlaybot.light_purple_watchdog
+TimeoutStartSec=120
