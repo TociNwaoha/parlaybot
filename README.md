@@ -81,6 +81,8 @@ systemd. CI does not deploy anything.
 ## Status
 
 - **Working:** filters, picker, council, pricing, tracking, dashboard, and a recorder that saves prop prices every five minutes.
+- **On paper now:** [Light purple v1](docs/research/light-purple-v1.md), which uses Polymarket lines and Sleeper's free injury list.
+  It broke even on past prices (0.0 cents after fees, 95% range -4.2 to +3.8), so it is an unproven experiment.
 - **Built but off:** live trading, manual betting, the purple paper test.
 - **Unused:** `stats_feed.py`, a BALLDONTLIE client tested only against mocked responses. The owner chose
   not to use its API key. The purple test depends on it and stays off: a study found that Polymarket data alone cannot replace it.
@@ -93,6 +95,6 @@ systemd. CI does not deploy anything.
 - [Architecture](docs/ARCHITECTURE.md)
 - [Testing and CI](docs/TESTING.md)
 - [Development log](docs/DEVLOG.md)
-- [Research](docs/research/README.md): two studies, including the negative result above
+- [Research](docs/research/README.md): three studies, including the negative result above
 - [Decision records](docs/decisions/README.md)
 - [Project context](docs/context/README.md): the strategy spec and the playbook the models read

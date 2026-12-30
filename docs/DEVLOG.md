@@ -11,6 +11,8 @@ and not a complete history.
 - Tested Hit count v1 on past games with rules fixed in advance. It failed: -0.4 cents per prop after fees on
   the held-out games. Its paper test was not started.
 - Added tests for both studies.
+- Started a paper test of Light purple v1, which adds positions and a daily injury report from Sleeper to Polymarket's
+  settled lines. Its past-price screen broke even: 0.0 cents after fees on 583 props (95% range -4.2 to +3.8).
 - Moved the source into Git, replaced server-specific values, and added CI and documentation.
 
 ## 2026-12-29

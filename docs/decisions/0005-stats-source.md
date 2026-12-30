@@ -1,6 +1,6 @@
 # 5. Do not depend on a BALLDONTLIE key
 
-**Status:** decided; no replacement yet
+**Status:** decided; the original purple test has no replacement source. [Light purple](0007-light-purple-paper-test.md) is a separate strategy that avoids the need for one
 
 **Context.** The purple test needs player history. A BALLDONTLIE client was written for it and
 tested only against mocked responses.
