@@ -39,8 +39,12 @@ and from Hit count v1. The full rules are in [the locked rules file](light-purpl
 
 ## Sleeper data
 
-Sleeper's list is used here for non-commercial research and is downloaded at most once a day. A paid
-product built on this would need Sleeper's permission or a different source.
+[Sleeper's documentation](https://docs.sleeper.com/) makes the API free for non-commercial use, asks for
+at most one player download a day, and asks commercial users to contact Sleeper about a license. This
+project stays within those limits. A paid product would need that license or a different source.
+
+The documentation names only the NFL as supported for player lists. The NBA list works today, but it
+could change or stop without notice. If it does, no report is saved and the test records no entries.
 
 ## Running it
 
