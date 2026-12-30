@@ -83,7 +83,9 @@ systemd. CI does not deploy anything.
 - **Working:** filters, picker, council, pricing, tracking, dashboard, and a recorder that saves prop prices every five minutes.
 - **Built but off:** live trading, manual betting, the purple paper test.
 - **Unused:** `stats_feed.py`, a BALLDONTLIE client tested only against mocked responses. The owner chose
-  not to use its API key. The purple test depends on it, so it needs a replacement; a Polymarket-based one is being studied.
+  not to use its API key. The purple test depends on it and stays off: a study found that Polymarket data alone cannot replace it.
+- **Tested and stopped:** Hit count v1, a strategy using only Polymarket data. On 2,623 held-out props its edge was
+  -0.4 cents after fees (95% range -2.1 to +1.3), so its paper test was not started.
 - **Not connected:** `strategy_d.py` has rules and tests, but the slate run does not call it.
 
 ## Documentation
@@ -91,5 +93,6 @@ systemd. CI does not deploy anything.
 - [Architecture](docs/ARCHITECTURE.md)
 - [Testing and CI](docs/TESTING.md)
 - [Development log](docs/DEVLOG.md)
+- [Research](docs/research/README.md): two studies, including the negative result above
 - [Decision records](docs/decisions/README.md)
 - [Project context](docs/context/README.md): the strategy spec and the playbook the models read

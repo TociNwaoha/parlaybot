@@ -6,6 +6,11 @@ and not a complete history.
 
 ## 2026-12-30
 - Added a recorder that saves NBA prop prices every five minutes, with a dashboard page.
+- Studied whether settled Polymarket lines can replace a stats feed. Hit counts matched about 97%, but the
+  purple rules also need minutes, positions and injuries, so the purple recorder stays off.
+- Tested Hit count v1 on past games with rules fixed in advance. It failed: -0.4 cents per prop after fees on
+  the held-out games. Its paper test was not started.
+- Added tests for both studies.
 - Moved the source into Git, replaced server-specific values, and added CI and documentation.
 
 ## 2026-12-29

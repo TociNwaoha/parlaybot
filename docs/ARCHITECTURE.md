@@ -29,6 +29,7 @@ separate systemd units, so a failed slate cannot take down the dashboard or the 
 | Money controls | `pricer.py`, `risk.py`, `executor.py`, `manual_betting.py`, `game_start.py` |
 | Results | `settle.py`, `stat_tracking.py`, `performance.py`, `slate_report.py` |
 | Recorders | `lines.py`, `propwatch.py`, `purple_test.py` |
+| Research only | `hit_count_rules.py`, used by `scripts/hit_count_history.py` |
 | Interface | `dashboard*.py`, `lines_page.py`, `telegram.py`, `bot.py` |
 
 ## The slate run
