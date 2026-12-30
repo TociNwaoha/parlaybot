@@ -195,7 +195,7 @@ def test_single_picker_flow_strategy_modes_filters_and_stamps(cfg, db):
         return GameResearch(ok=True,teams=teams,players=[player],injuries_ok=True)
     picker_attempts=[]
     def picker(key, model, prompt):
-        assert prompt.startswith("# TOASTY'S PLAYBOOK\nPlaybook first")
+        assert prompt.startswith("# TOCI'S PLAYBOOK\nPlaybook first")
         assert "absorb their role" in prompt
         if "Strategy A:" in prompt:
             picker_attempts.append(prompt)

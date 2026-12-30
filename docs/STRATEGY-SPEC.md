@@ -1,6 +1,6 @@
 # Parlaybot Strategy Spec v1.4
 
-Owner: Toasty · Written: 2026-11-18 · Updated: 2026-11-20 (v1.4: premium tier, stat-matches-job, consistency, A at 1.5x with stars + 30-min starters, lineup scout, no invented players, error logging. Canonical copy: ~/Development/parlaybot-handoff → VPS docs/) · Status: Phase 1 built
+Owner: Toci · Written: 2026-11-18 · Updated: 2026-11-20 (v1.4: premium tier, stat-matches-job, consistency, A at 1.5x with stars + 30-min starters, lineup scout, no invented players, error logging. Canonical copy: ~/Development/parlaybot-handoff → VPS docs/) · Status: Phase 1 built
 
 This is the source of truth for how parlaybot picks bets. Codex builds from it. When a rule
 changes, change it here first, bump the version at the top, then build.
@@ -53,7 +53,7 @@ anything. A prop leg must pass ALL of these:
    `PROP_MIN_HITS_L10=8`, `PROP_MIN_HITS_L15=11`, `PROP_MIN_GAMES=10`. (v1.1)
 2. **Cushion below the median.** The line is at least **15% below** the player's last-10 median
    for that stat (e.g. median 12 rebounds → line 10 or lower). Setting: `PROP_MIN_CUSHION=0.15`.
-   This is Toasty's rule: "averaging 12 rebounds, I'll take 8."
+   This is Toci's rule: "averaging 12 rebounds, I'll take 8."
 3. **Minutes are stable.** Median minutes over the last 5 games ≥ 24, and no game under 15 minutes
    in the last 5 unless that game was a blowout (final margin ≥ 20). Settings:
    `PROP_MIN_MEDIAN_MIN=24`, `PROP_MIN_FLOOR_MIN=15`.
@@ -95,7 +95,7 @@ wins (injuries, form, matchup, rest), not "they're better."
    rebounds or assists. Setting: `BLOWOUT_SPREAD=9` (v1.3, was 8), `BLOWOUT_MAX_LINE_PCT=0.75`.
    The council can also call a blowout below 8 points when the opponent isn't competitive (e.g. a
    team "just playing out the season"), and must say why.
-7. **Back-to-backs:** ignored (Toasty's call, v1.2).
+7. **Back-to-backs:** ignored (Toci's call, v1.2).
 
 ### Leg board (v1.2, premium tier v1.4)
 
@@ -120,7 +120,7 @@ median minutes, position, color, and reason.
 
 ### A. Same-Game Correlation — PRIORITY, LIVE (tiny stakes)
 
-Toasty's proven strategy (v1.3). Predict what should happen **inside one game** and stack it.
+Toci's proven strategy (v1.3). Predict what should happen **inside one game** and stack it.
 Predicting across games is harder; inside one game, the legs share a script.
 
 | Setting | Value |
@@ -187,7 +187,7 @@ strategies (v1.2): good trades, diversified. Defaults: A up to 5, C up to 3, B u
    so this is where fake edge gets removed.
 7. Rejected picks are still stored and settled (tracked, not bet) so the scoreboard learns from them.
 8. **Watchlist (v1.3).** Picks that pass every rule but fall short only on the edge gate (edge ≥ 0)
-   are shown on the dashboard as WATCHLIST, not hidden. Toasty may take them by hand. Performance
+   are shown on the dashboard as WATCHLIST, not hidden. Toci may take them by hand. Performance
    shows their would-have P&L next to the bot's real picks, so the data decides whether the gate
    is too strict.
 9. **Structured reasons (v1.3).** The picker/judge output has required fields per parlay:
@@ -200,12 +200,12 @@ strategies (v1.2): good trades, diversified. Defaults: A up to 5, C up to 3, B u
 
 ## 5. Council and agent files (Phase 2)
 
-Every agent is a plain markdown file in `/opt/parlaybot/agents/` that Toasty can read
+Every agent is a plain markdown file in `/opt/parlaybot/agents/` that Toci can read
 and edit. The code loads them at run time; nothing about an agent's thinking lives in Python.
 
 ```
 agents/
-  PLAYBOOK.md          Toasty's philosophy. Prepended to EVERY agent's instructions.
+  PLAYBOOK.md          Toci's philosophy. Prepended to EVERY agent's instructions.
   stats_scout.md       grades legs from game logs: hit rates, medians, minutes
   lineup_scout.md      (v1.4) who's out, who's returning, minutes changes, who absorbs whose role
   matchup_scout.md     game type, pace, defense, blowout risk
@@ -228,7 +228,7 @@ Each file has the same sections: **Role**, **Inputs it sees**, **What to do**, *
 follow**, **Output format** (strict JSON schema). The output schema is enforced in code; bad
 output is dropped, never repaired.
 
-**Pipeline (leg-first, Toasty's design):**
+**Pipeline (leg-first, Toci's design):**
 1. Code filters legs (Section 2) → green / yellow board.
 2. The three scouts each grade every green and yellow leg (probability + one-line reason).
 3. The parlay builder makes candidate parlays per strategy from the graded legs.
@@ -278,7 +278,7 @@ Strategy-first. Telegram becomes notifications only once approvals move to the d
 - Performance can filter by strategy and spec version.
 - **A strategy moves from paper to live when:** 50+ settled picks on the current version, ROI > 0
   at the prices it would have paid, and the council's accuracy (Brier) beats the market's.
-  Toasty flips the switch; the bot never promotes itself.
+  Toci flips the switch; the bot never promotes itself.
 
 ---
 
@@ -312,7 +312,7 @@ Usage rate and play-type data for the team offense analyst, if a source is avail
 |---|---|
 | Payout ceiling | 3.0x |
 | Straight moneyline price range | 0.55–0.625 |
-| Dashboard access for approvals | Tailscale (pending Toasty's choice) |
+| Dashboard access for approvals | Tailscale (pending Toci's choice) |
 | Better data (usage rate, play types) | Phase 4; ESPN covers game logs + injuries for free today |
 | Do cross-game combos and 6-leg combos work on Polymarket US? | Yes: docs allow 2–50 legs across games; same-game sets allowed but individual sets can be rejected |
 | How are combos priced? | Separate markets combined; market makers quote the whole combo by RFQ, so they price correlation themselves. Correlation is only an edge where their quote is too cheap. Phase 3 real-quote check measures it |
