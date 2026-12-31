@@ -4,7 +4,17 @@ The project was not under version control before December 30, 2026. Earlier entr
 reconstructed from file dates, dated backup folders and the strategy spec, so they are a summary
 and not a complete history.
 
+## 2026-12-31
+- The dashboard login can be switched off (`DASHBOARD_LOGIN=off`) when it listens on localhost only. It refuses to start
+  that way on any other address, and answers only requests addressed to localhost.
+
 ## 2026-12-30
+- The Lines page can show NFL and soccer beside the NBA: a switcher lists only sports that have games, and game lines
+  (moneyline, spread, totals, a soccer result with its draw) sit above player props. The NBA page is unchanged without that data.
+- Made the Parlays page fast. It re-read a run's whole saved research for every leg; now each run is read once and
+  the page shows 40 parlays at a time. Performance uses the same reader.
+- Small dashboard fixes: Run now asks once before spending AI credits, filters apply on change, and a hit rate
+  on fewer than 30 results is shown as a count instead of a percentage.
 - Redesigned the dashboard. Every page now shares one frame (`dashboard_shell.py`, `assets/`), refreshes in
   place without losing filters, and marks prices that changed. Motion turns off with the system's reduced-motion setting.
 - The home page shows the next tip-off and the biggest price moves from the recorded Polymarket lines. When ESPN

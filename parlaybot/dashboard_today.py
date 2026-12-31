@@ -6,13 +6,14 @@ import json
 import math
 import re
 from datetime import datetime, timedelta, timezone
+from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 from .dashboard_home import games_on, render_market_game, render_top
 from .dashboard_schedule import dates
 from .dashboard_shell import CSS, SPORT, document
 from .links import event_url
-from .dashboard_legs import enrich_legs,leg_result,final_score
+from .dashboard_legs import LegSources,enrich_legs,leg_result,final_score
 
 ET=ZoneInfo('America/New_York')
 
@@ -36,8 +37,12 @@ def _exists(conn,name):
     return bool(conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?",(name,)).fetchone())
 
 
-def hydrate_parlay(conn,row):
-    p=dict(row);raw_legs=[dict(x) for x in conn.execute('SELECT * FROM legs WHERE parlay_id=? ORDER BY idx',(p['id'],))];p['legs']=enrich_legs(conn,p,raw_legs)
+PAGE_SIZE=40
+FEW=30          # below this many results a percentage says very little
+
+
+def hydrate_parlay(conn,row,sources=None):
+    p=dict(row);raw_legs=[dict(x) for x in conn.execute('SELECT * FROM legs WHERE parlay_id=? ORDER BY idx',(p['id'],))];p['legs']=enrich_legs(conn,p,raw_legs,sources)
     p['council']={}
     if p.get('council_id') and _exists(conn,'agent_outputs'):
         parsed={}
@@ -73,7 +78,7 @@ def gather_today(conn, now=None):
         "(r.strategy IS NOT NULL AND r.id IN (SELECT MAX(id) FROM runs WHERE strategy IS NOT NULL AND mode!='test' GROUP BY strategy,COALESCE(variant,'single'))) "
         "OR (r.strategy IS NULL AND p.run_id=(SELECT MAX(p2.run_id) FROM parlays p2 JOIN runs r2 ON r2.id=p2.run_id "
         "WHERE r2.strategy IS NULL AND COALESCE(p2.strategy,'')=COALESCE(p.strategy,'') AND COALESCE(p2.variant,'single')=COALESCE(p.variant,'single')))) ORDER BY p.id DESC").fetchall()
-    data['today_parlays']=[hydrate_parlay(conn,row) for row in rows]
+    sources=LegSources(conn);data['today_parlays']=[hydrate_parlay(conn,row,sources) for row in rows]
     data['picks_today']=conn.execute("SELECT COUNT(*) FROM parlays WHERE mode!='test' AND status NOT IN ('PRICER_REJECTED','WATCHLIST') AND created_at>=? AND created_at<?",(start,next_day)).fetchone()[0]
     pnl=conn.execute("SELECT COALESCE(SUM(pnl_usd),0),COUNT(*) FROM parlays WHERE mode='live' AND status='SETTLED' AND settled_at>=?",(season,)).fetchone()
     data['live_pnl'],data['live_settled']=pnl[0],pnl[1]
@@ -152,7 +157,7 @@ def _tip(value):
 
 STATUS_WORDS={'PENDING':'Waiting for approval','APPROVED':'Approved','EXECUTING':'Placing','FILLED':'Open','UNKNOWN':'Needs checking',
               'FAILED':'Failed','NO_FILL':'Not filled','DECLINED':'Declined','EXPIRED':'Expired','PRICER_REJECTED':'Rejected on price',
-              'WATCHLIST':'Watchlist','SETTLED':'Settled','WON':'Won','LOST':'Lost','VOID':'Void'}
+              'WATCHLIST':'Watchlist','COUNCIL_PASSED':'Council passed on it','SETTLED':'Settled','WON':'Won','LOST':'Lost','VOID':'Void'}
 SIDE_WORDS={'SIDE_BUY':'Yes','SIDE_SELL':'No'}
 
 
@@ -204,13 +209,14 @@ def render_parlay_card(p,schedule=None,scores=None):
         team_text=(str(team)+' · ') if team else ''
         url=event_url(leg.get('event_slug'));link=f' · <a href="{esc(url)}" rel="noopener noreferrer">Open on Polymarket</a>' if url else ''
         out.append(f'<li class=leg>{_avatar(name,team,schedule)}<div class=who><b>{esc(name)}</b><span>{esc(team_text)}{esc(SIDE_WORDS.get(leg.get("side"),leg.get("side")))}{link}</span></div><div class=line><b>{esc(line_text)}</b><span>{esc(result)}</span></div></li>')
-    out.append('</ul><div class=p-foot><span class=need>Approvals happen in Telegram</span><span class=spacer></span>')
-    if str(p.get("id") or "").isdigit():
+    finished=is_started or proposal_bucket(p)=='settled'
+    out.append('</ul>'+('' if finished else '<div class=p-foot><span class=need>Approvals happen in Telegram</span><span class=spacer></span>'))
+    if str(p.get("id") or "").isdigit() and not finished:
         out.append(f'<a class=btn-primary href="/parlays/{int(p["id"])}/bet">Use parlay</a>')
 
     if p.get('status')=='PENDING':
         out.append('<div class=p-actions><button class=btn-ghost type=button disabled title="Use Telegram">Decline</button><button class=btn-ok type=button disabled title="Use Telegram">Approve</button></div>')
-    out.append('</div><details class=why data-key="why-'+esc(p.get('id'))+'"><summary>How the council decided</summary><div class=council>')
+    out.append(('' if finished else '</div>')+'<details class=why data-key="why-'+esc(p.get('id'))+'"><summary>How the council decided</summary><div class=council>')
     reason=p.get('rationale') or p.get('status_reason')
     if reason:out.append(f'<div class=voice><b>Reason</b><p>{esc(reason)}</p></div>')
     for label,value in (p.get('council') or {}).items():
@@ -229,6 +235,7 @@ def render_today(d,css=CSS,context=None):
     refresh=5 if any(item.get('error')=='Loading schedule…' for item in schedule.values()) else 60
     home=d.get('home') or {'games':[],'moves':[]}
     out=['<main>',render_top(home,schedule,now),'<div class=wrap id=today data-live>']
+    if d.get('run_started'):out.append('<p class="ln-note good" role=status>Run started. New picks show up here in a few minutes.</p>')
     out.append('<div class=sec-h><h2>'+esc(SPORT['league'])+' games</h2><span class=sub>Percentages are win prices on Polymarket</span></div><div class=days role=group aria-label="Pick a day">')
     for i,day in enumerate(days):
         dt=datetime.fromisoformat(day);label='Today' if i==0 else 'Tomorrow' if i==1 else dt.strftime('%A')
@@ -245,7 +252,9 @@ def render_today(d,css=CSS,context=None):
             out.append(f'<div class=game data-date="{esc(day)}" {"" if day==selected else "hidden"}>Cached schedule · {int(item["stale_seconds"])//60} minutes old · {esc(item.get("error"))}</div>')
         out.extend(render_market_game(game,day,day!=selected) for game in fallback)
         if not games and not fallback:
-            out.append(f'<div class="game empty" data-date="{esc(day)}" {"" if day==selected else "hidden"}>{esc(item.get("error") or "No NBA games scheduled.")}</div>')
+            why=item.get("error");far=bool(why) and (datetime.fromisoformat(day).date()-now.astimezone(ET).date()).days>=3
+            text=f"Not listed yet. Polymarket lists games about three days ahead.<br><small>{esc(why)}</small>" if far else esc(why or "No NBA games scheduled.")
+            out.append(f'<div class="game empty" data-date="{esc(day)}" {"" if day==selected else "hidden"}>{text}</div>')
         for game in games:
             slug=game.get('slug') or '';key=slug or ('espn-'+str(game.get('id') or ''))
             spread=game.get('spread');favorite=game.get('favorite')
@@ -264,7 +273,7 @@ def render_today(d,css=CSS,context=None):
     premium=sum(x['report'].get('color')=='PURPLE' for x in board)
     settled=d.get('premium_settled',0);hits=d.get('premium_hits',0)
     pnl=d.get('live_pnl',0) or 0
-    tiles=[('Picks today',str(d.get('picks_today',0)),'Excludes watchlist'),('Premium legs',str(premium),'Latest leg board'),('Real-money profit',f'{"−" if pnl<0 else "+" if pnl>0 else ""}${abs(pnl):.2f}',f'{d["live_settled"]} bets settled this season' if d.get('live_settled') else 'No real-money bets settled'),('Premium hit rate',percent(hits/settled) if settled else '—',f'{hits} of {settled} settled legs' if settled else 'No settled premium legs')]
+    tiles=[('Picks today',str(d.get('picks_today',0)),'Excludes watchlist'),('Premium legs',str(premium),'Latest leg board'),('Real-money profit',f'{"−" if pnl<0 else "+" if pnl>0 else ""}${abs(pnl):.2f}',f'{d["live_settled"]} bets settled this season' if d.get('live_settled') else 'No real-money bets settled'),('Premium hit rate',(percent(hits/settled) if settled>=FEW else f'{hits} of {settled}') if settled else '—',(f'{hits} of {settled} settled legs' if settled>=FEW else 'Too few settled legs to judge') if settled else 'No settled premium legs')]
     out.append('<section class=kpis aria-label=Summary>')
     for label,value,note in tiles:
         out.append(f'<div class=kpi><div class=k>{esc(label)}</div><div class="v num">{esc(value)}</div><div class=n>{esc(note)}</div></div>')
@@ -273,7 +282,7 @@ def render_today(d,css=CSS,context=None):
     if usage:
         out.append(f"<p class=usage>Today’s LLM usage: {int(usage['tokens']):,} known tokens · ${float(usage['cost']):.4f} estimated peak price" + (' · incomplete usage' if usage['incomplete'] else '') + '</p>')
     else:
-        out.append('<p class=usage>Today’s LLM usage: not recorded.</p>')
+        out.append('<p class=usage>No AI usage recorded today.</p>')
     out.append('<div class=main><section class=col id=parlays><div class=sec-h><h2>Latest parlays</h2><span class=sub id=parlay-scope>All games</span><div class="filters right" role=group aria-label=Strategy>')
     for val,label in [('all','All'),('A','A · Same game'),('B','B · Moneylines'),('C','C · Props')]:
         out.append(f'<button class=fbtn type=button data-strategy="{val}" aria-pressed="{str(val=="all").lower()}">{esc(label)}</button>')
@@ -317,8 +326,9 @@ def render_today(d,css=CSS,context=None):
     return document('Today',''.join(out),context,'Today',refresh,css)
 
 
-def gather_parlays(conn,strategy='',variant='',status='',now=None):
-    if conn is None:return []
+def gather_parlays(conn,strategy='',variant='',status='',now=None,limit=None,page=1):
+    """Matching parlays, today's first. With `limit`, returns (one page of them, how many match)."""
+    if conn is None:return [] if limit is None else ([],0)
     now=now or datetime.now(timezone.utc);today=now.astimezone(ET).date()
     rows=conn.execute("SELECT * FROM parlays WHERE mode!='test' ORDER BY created_at DESC,id DESC").fetchall()
     result=[]
@@ -330,25 +340,34 @@ def gather_parlays(conn,strategy='',variant='',status='',now=None):
         matches={'proposed':proposal_bucket(p)=='proposed','settled':proposal_bucket(p)=='settled','pending':state=='PENDING','placed':proposal_bucket(p)=='placed',
                  'won':outcome=='WON','lost':outcome=='LOST','watchlist':state=='WATCHLIST','expired':state=='EXPIRED'}
         if status and not matches.get(status,False):continue
-        item=hydrate_parlay(conn,row)
+        item={'row':row}
         try:item['is_today']=datetime.fromisoformat(str(p.get('created_at')).replace('Z','+00:00')).astimezone(ET).date()==today
         except (TypeError,ValueError):item['is_today']=False
         result.append(item)
-    return sorted(result,key=lambda p:not p['is_today'])
+    result.sort(key=lambda p:not p['is_today'])
+    shown=result if limit is None else result[(page-1)*limit:page*limit]
+    sources=LegSources(conn)
+    shown=[{**hydrate_parlay(conn,p['row'],sources),'is_today':p['is_today']} for p in shown]
+    return shown if limit is None else (shown,len(result))
 
 
-def render_parlays(parlays,strategy='',variant='',status='',scores=None):
+def render_parlays(parlays,strategy='',variant='',status='',scores=None,total=None,page=1):
     def options(values,selected):
         return ''.join(f'<option value="{esc(key)}"'+(' selected' if key==selected else '')+f'>{esc(label)}</option>' for key,label in values)
-    out=['<form method=get action="/parlays" class=filters aria-label="Parlay filters">',
+    out=['<form method=get action="/parlays" class=filters data-auto aria-label="Parlay filters">',
          '<label>Strategy <select name=strategy>'+options([('','All'),('A','A'),('B','B'),('C','C')],strategy)+'</select></label>',
          '<label>Variant <select name=variant>'+options([('','All'),('single','Single'),('council','Council')],variant)+'</select></label>',
          '<label>Status <select name=status>'+options([('','All'),('proposed','Proposed'),('watchlist','Watchlist'),('placed','Placed'),('settled','Settled')],status)+'</select></label>',
          '<button class=btn-primary type=submit>Apply</button></form>']
-    if not parlays:out.append('<p>No parlays match these filters.</p>')
+    if not parlays:out.append('<p>No parlays match these filters. <a href="/parlays">Show all parlays</a></p>')
+    elif total is not None:
+        first=(page-1)*PAGE_SIZE+1;out.append(f'<p class=ln-sub>Showing {first}–{first+len(parlays)-1} of {total}, newest first</p>')
     last=None
     for p in parlays:
         if p['is_today']!=last:
             out.append('<h2>'+('Today' if p['is_today'] else 'History')+'</h2>');last=p['is_today']
         out.append(render_parlay_card(p,scores=scores))
+    if total is not None and total>PAGE_SIZE:
+        link=lambda label,to:'<a href="/parlays?'+esc(urlencode({k:v for k,v in {'strategy':strategy,'variant':variant,'status':status,'page':to}.items() if v}))+f'">{label}</a>'
+        out.append('<nav class="seg pages" aria-label="Pages">'+(link('Newer',page-1) if page>1 else '')+(link('Older',page+1) if page*PAGE_SIZE<total else '')+'</nav>')
     return ''.join(out)

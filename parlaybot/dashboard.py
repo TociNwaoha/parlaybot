@@ -7,12 +7,15 @@
 * HTTP Basic auth (DASHBOARD_USER / DASHBOARD_PASSWORD). Refuses to start
   without a password. Plain HTTP sends that password unencrypted, so use a
   unique password you don't use anywhere else.
+* DASHBOARD_LOGIN=off removes the login. That only starts on a localhost
+  address, for a dashboard opened through an SSH tunnel.
 * No dependencies beyond the standard library.
 """
 
 from __future__ import annotations
 
 import base64
+import gzip
 import contextvars
 import secrets
 import subprocess
@@ -37,7 +40,7 @@ from .risk import et_day_start_utc
 from .settle import report
 from .dashboard_schedule import ScheduleCache, ScoreCache
 from .dashboard_shell import CSS, document
-from .dashboard_today import render_today, gather_parlays, render_parlays
+from .dashboard_today import PAGE_SIZE, render_today, gather_parlays, render_parlays
 
 ET = ZoneInfo("America/New_York")
 
@@ -420,7 +423,8 @@ def _score_dates(parlays):
     return sorted(found)
 
 
-def make_handler(cfg: Config, user: str, password: str):
+def make_handler(cfg: Config, user: str, password: str | None):
+    """`password` None means no login; only serve() may choose that, on a localhost address."""
     expected = "Basic " + base64.b64encode(f"{user}:{password}".encode()).decode()
     balances = BalanceCache()
     schedule = ScheduleCache(cache_path=cfg.base_dir / "data" / "dashboard-schedule-cache.json")
@@ -451,12 +455,19 @@ def make_handler(cfg: Config, user: str, password: str):
             return
 
         def _authed(self) -> bool:
+            if password is None:
+                # Without a login, another website could point its own name at this address and read the pages.
+                return local_name(self.headers.get("Host", ""))
             got = self.headers.get("Authorization", "")
             return hmac.compare_digest(got.encode(), expected.encode())
 
         def _send(self, code: int, body: str, ctype: str):
             b = body.encode()
             self.send_response(code)
+            if len(b) > 2000 and 'gzip' in self.headers.get("Accept-Encoding", ""):
+                b = gzip.compress(b, 5)     # the page often travels through an SSH tunnel
+                self.send_header("Content-Encoding", "gzip")
+            self.send_header("Vary", "Accept-Encoding")
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(b)))
             self.send_header("Cache-Control", "no-store")
@@ -468,6 +479,8 @@ def make_handler(cfg: Config, user: str, password: str):
 
         def do_GET(self):
             if not self._authed():
+                if password is None:
+                    return self._send(403, "Open this dashboard at localhost.", "text/plain")
                 self.send_response(401)
                 self.send_header("WWW-Authenticate", 'Basic realm="parlaybot"')
                 self.send_header("Content-Length", "0")
@@ -499,9 +512,10 @@ def make_handler(cfg: Config, user: str, password: str):
                     strategy=params.get('strategy',[''])[0];strategy=strategy if strategy in ('A','B','C') else ''
                     variant=params.get('variant',[''])[0];variant=variant if variant in ('single','council') else ''
                     status=params.get('status',[''])[0];status=status if status in ('proposed','watchlist','placed','settled','pending','won','lost','expired') else ''
-                    picks=gather_parlays(conn,strategy,variant,status)
+                    page=params.get('page',['1'])[0];page=max(1,int(page)) if page.isdecimal() and len(page)<6 else 1
+                    picks,total=gather_parlays(conn,strategy,variant,status,limit=PAGE_SIZE,page=page)
                     score_days=_score_dates(picks);score_data=scores.get(score_days)
-                    body=_page('Parlays',render_parlays(picks,strategy,variant,status,score_data),refresh=any(day not in score_data for day in score_days))
+                    body=_page('Parlays',render_parlays(picks,strategy,variant,status,score_data,total,page),refresh=any(day not in score_data for day in score_days))
                 elif path == "/purple-test":
                     from .dashboard_purple import render_purple_test
                     body = _page("Purple test", render_purple_test(conn))
@@ -541,6 +555,7 @@ def make_handler(cfg: Config, user: str, password: str):
                         days=__import__('parlaybot.dashboard_schedule',fromlist=['dates']).dates()
                         selected=parse_qs(request_url.query).get('date',[days[0]])[0]
                         d['selected_date']=selected if selected in days else days[0]
+                        d['run_started']='started' in parse_qs(request_url.query)
                         d['scores']=scores.get(_score_dates(d.get('today_parlays',[])))
             except sqlite3.Error as ex:
                 return self._send(500, f"database error: {type(ex).__name__}", "text/plain")
@@ -583,6 +598,8 @@ def make_handler(cfg: Config, user: str, password: str):
 
         def do_POST(self):
             if not self._authed():
+                if password is None:
+                    return self._send(403, "Open this dashboard at localhost.", "text/plain")
                 self.send_response(401)
                 self.send_header("WWW-Authenticate", 'Basic realm="parlaybot"')
                 self.send_header("Content-Length", "0")
@@ -623,7 +640,7 @@ def make_handler(cfg: Config, user: str, password: str):
             except (OSError,subprocess.CalledProcessError):
                 return self._send(503, 'Unable to start the slate', 'text/plain')
             self.send_response(303)
-            self.send_header('Location','/')
+            self.send_header('Location','/?started=1')
             self.send_header('Content-Length','0')
             self.end_headers()
 
@@ -632,13 +649,26 @@ def make_handler(cfg: Config, user: str, password: str):
     return Handler
 
 
+def local_name(host_header):
+    """True when a request was addressed to this machine itself, by its usual names."""
+    try:
+        return urlsplit("//" + host_header).hostname in ("localhost", "127.0.0.1", "::1")
+    except ValueError:
+        return False
+
+
 def serve(cfg: Config) -> int:
     user = os.environ.get("DASHBOARD_USER", "admin")
     password = os.environ.get("DASHBOARD_PASSWORD", "")
-    if len(password) < 12:
+    host = os.environ.get("DASHBOARD_HOST", "0.0.0.0")
+    if os.environ.get("DASHBOARD_LOGIN", "on").strip().lower() == "off":
+        if host not in ("127.0.0.1", "localhost"):
+            print("DASHBOARD_LOGIN=off needs DASHBOARD_HOST=127.0.0.1. Not starting.")
+            return 2
+        password = None
+    elif len(password) < 12:
         print("DASHBOARD_PASSWORD must be set and at least 12 characters. Not starting.")
         return 2
-    host = os.environ.get("DASHBOARD_HOST", "0.0.0.0")
     port = int(os.environ.get("DASHBOARD_PORT", "8095"))
     httpd = ThreadingHTTPServer((host, port), make_handler(cfg, user, password))
     print(f"dashboard on http://{host}:{port}/ (read-only)")

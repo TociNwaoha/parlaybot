@@ -1,4 +1,5 @@
-"""The /lines page: saved player-prop prices and how they moved. Reads only data/lines.db."""
+"""The /lines page: saved prices and how they moved. NBA props come from data/lines.db;
+other sports come from sports_data.py when that module and its data are there."""
 from __future__ import annotations
 
 import html
@@ -116,19 +117,19 @@ def _price_cell(label, price, tradable, status, key, main=False):
             + ('<span class=ln-k>can’t buy now</span>' if blocked else '') + bar + '</div>')
 
 
-def _row(market, history, baseline, end):
+def _row(market, history, earlier, end):
     status = market['status']
     # The player heads the group, so the row only needs the rest of the title.
     name = market['title'].removeprefix(market['player']).strip() or market['title']
     tag = {'open': '', 'closed': ' <span class=tag>Closed</span>'}.get(status, ' <span class=tag>Not listed now</span>')
     current = market['yes_price']
-    earlier = price_at(history, baseline) if baseline else None
+    first = market['yes_label'] if market['yes_label'] == 'Yes' else 'seen'     # team names are too long to repeat
     tone = lambda value: ' class=up' if '▲' in value else ' class=down' if '▼' in value else ''
     cell = lambda label, value: f'<div{tone(value)}><span class=ln-k>{label}</span><span class=num>{value}</span></div>'
     return (f'<div class=ln-row><div class=ln-name>{esc(name)}{tag}</div>'
             + _price_cell('Buy ' + market['yes_label'], current, market['yes_tradable'], status, f"{market['id']}y", main=True)
             + _price_cell('Buy ' + market['no_label'], market['no_price'], market['no_tradable'], status, f"{market['id']}n")
-            + cell(f'First {esc(market["yes_label"])}', cents(market['first_yes']))
+            + cell(f'First {esc(first)}', cents(market['first_yes']))
             + cell('Since first', move(current, market['first_yes']))
             + cell('Last hour', move(current, earlier))
             + f'<div><span class=ln-k>History</span>{sparkline(history, end)}</div></div>')
@@ -139,11 +140,8 @@ def _props(conn, game, wanted, now):
     if not markets:
         return '<div class=card>No player props are posted for this game yet.</div>'
     order = list(STATS.values())
-    stats = sorted({m['stat'] for m in markets}, key=lambda s: (order.index(s) if s in order else len(order), s))
+    stats = sorted({m['stat'] for m in markets}, key=lambda s: _place(order, s))
     chosen = wanted if wanted == 'all' or wanted in stats else stats[0]
-    links = ''.join('<a href="/lines?' + esc(urlencode({'game': game['event_slug'], 'stat': value})) + '"'
-                    + (' aria-current=true' if value == chosen else '') + f'>{esc(name)}</a>'
-                    for value, name in [(s, s) for s in stats] + [('all', 'All')])
     shown = [m for m in markets if chosen in ('all', m['stat'])]
     histories = {}
     for row in conn.execute('SELECT s.market_id,s.observed_at,s.yes_price FROM line_snapshots s JOIN line_markets m '
@@ -152,25 +150,70 @@ def _props(conn, game, wanted, now):
         histories.setdefault(row[0], []).append((_parse_time(row[1]), row[2]))
     last_ok = _parse_time(game['last_ok_at'])
     baseline = hour_ago(conn, game['event_slug'], last_ok)
+    out = [_stat_nav(stats, chosen, {'game': game['event_slug']}), PRICE_NOTE + 'Movement and history follow the Yes price.</p>']
+
+    def row(market):
+        history = histories.get(market['id'], [])
+        return _row(market, history, price_at(history, baseline) if baseline else None, last_ok or now)
+    return ''.join(out) + _groups(shown, order, row)
+
+
+PRICE_NOTE = '<p class=ln-sub>Prices are what one contract that pays $1 costs to buy. '
+
+
+def _place(order, stat):
+    return order.index(stat) if stat in order else len(order), stat
+
+
+def _stat_nav(stats, chosen, where):
+    return ('<nav class="seg stats" aria-label="Stat">'
+            + ''.join('<a href="/lines?' + esc(urlencode({**where, 'stat': value})) + '"'
+                      + (' aria-current=true' if value == chosen else '') + f'>{esc(name)}</a>'
+                      for value, name in [(s, s) for s in stats] + [('all', 'All')]) + '</nav>')
+
+
+def _groups(markets, order, row):
+    """One folding block per player, by name. Without `order`, groups and rows stay as given."""
     players = {}
-    for market in shown:
+    for market in markets:
         players.setdefault(market['player'], []).append(market)
-    out = [f'<nav class=seg aria-label="Stat">{links}</nav>',
-           '<p class=ln-sub>Prices are what one contract that pays $1 costs to buy. Movement and history follow the Yes price.</p>']
-    for player in sorted(players, key=str.casefold):
-        rows = sorted(players[player], key=lambda m: (order.index(m['stat']) if m['stat'] in order else len(order),
-                                                      m['stat'], m['line'] or 0, m['title']))
+    out = []
+    for player in sorted(players, key=str.casefold) if order else players:
+        rows = players[player]
+        if order:
+            rows = sorted(rows, key=lambda m: (_place(order, m['stat']), m['line'] or 0, m['title']))
         out.append(f'<details class=ln-player data-key="{esc(player)}" data-player="{esc(player)}" open><summary>{esc(player)}'
                    f'<small>{len(rows)} {"line" if len(rows) == 1 else "lines"}</small></summary>'
-                   + ''.join(_row(m, histories.get(m['id'], []), baseline, last_ok or now) for m in rows) + '</details>')
+                   + ''.join(row(m) for m in rows) + '</details>')
     out.append('<div class=card id=find-empty hidden>No player on this list matches your search.</div>')
     return ''.join(out)
 
 
-def render_lines(conn, game_slug='', stat='', now=None):
+def _rail(games, game, where, now):
+    """Cards for every listed game; `where` is kept in each link."""
+    out = ['<nav class=rail aria-label="Games">']
+    for g in games:
+        other = 'sport' in where
+        number = g['market_count'] if other else g['prop_count']
+        count = f"{number} {'lines' if other else 'props'}" if number else 'No lines yet' if other and g['last_ok_at'] else 'No props yet' if g['last_ok_at'] else 'Not checked yet'
+        league = f'<span class=tag>{esc(g["league"])}</span>' if other and g['league'] != SPORT_NAMES.get(where['sport']) else ''
+        out.append('<a class=game href="/lines?' + esc(urlencode({**where, 'game': g['event_slug']})) + '"'
+                   + (' aria-current=true' if g is game else '') + f'><div class=meta><span>{when(g["tip_time"])}</span></div><b class=matchup>{esc(g["title"])}</b>'
+                   f'<div class=foot><span>{(game_state(g, now)[0] + " · ") if g["last_ok_at"] else ""}{count}</span>{league}</div></a>')
+    return ''.join(out) + '</nav>'
+
+
+def _heading(game, start, now):
+    label, warning = game_state(game, now)
+    updated = f'Last updated {when(game["last_ok_at"])}' if game['last_ok_at'] else 'Not updated yet'
+    return (f'<div class=sec-h><h2>{esc(game["title"])}</h2><span class=sub>{start} {when(game["tip_time"])} · {label} · {updated}</span></div>'
+            + (f'<div class=ln-note>{esc(warning)}</div>' if warning else ''))
+
+
+def render_lines(conn, game_slug='', stat='', now=None, sports=()):
     now = now or datetime.now(timezone.utc)
     if conn is None:
-        return _open() + '<div class=card>No lines have been collected yet.</div></div>' + _tail()
+        return _open(sports=sports) + '<div class=card>No lines have been collected yet.</div></div>' + _tail()
     midnight = now.astimezone(ET).replace(hour=0, minute=0, second=0, microsecond=0)
     # Late games run past midnight Eastern, so the day's start alone would drop them mid-game.
     since = min(midnight.astimezone(timezone.utc), now - AFTER_TIP)
@@ -184,48 +227,90 @@ def render_lines(conn, game_slug='', stat='', now=None):
                    + (f'It was last checked {when(checked)}.' if checked else 'It has not been checked yet.') + '</div>')
     if not games:
         out.append('<div class=card>No NBA games are listed on Polymarket for the next three days.</div>')
-        return _open() + ''.join(out) + '</div>' + _tail()
+        return _open(sports=sports) + ''.join(out) + '</div>' + _tail()
     game = (next((g for g in games if g['event_slug'] == game_slug), None)
             or next((g for g in games if g['prop_count'] and not g['closed'] and _parse_time(g['tip_time']) >= now - AFTER_TIP), None)
             or games[0])
-    out.append('<nav class=rail aria-label="Games">')
-    for g in games:
-        count = f"{g['prop_count']} props" if g['prop_count'] else 'No props yet' if g['last_ok_at'] else 'Not checked yet'
-        out.append('<a class=game href="/lines?' + esc(urlencode({'game': g['event_slug'], **({'stat': stat} if stat else {})})) + '"'
-                   + (' aria-current=true' if g is game else '') + f'><div class=meta><span>{when(g["tip_time"])}</span></div><b class=matchup>{esc(g["title"])}</b>'
-                   f'<div class=foot><span>{(game_state(g, now)[0] + ' · ') if g['last_ok_at'] else ''}{count}</span></div></a>')
-    label, warning = game_state(game, now)
-    updated = f'Last updated {when(game["last_ok_at"])}' if game['last_ok_at'] else 'Not updated yet'
-    out.append(f'</nav><div class=sec-h><h2>{esc(game["title"])}</h2><span class=sub>Tip-off {when(game["tip_time"])} · '
-               f'{label} · {updated}</span></div>')
-    if warning:
-        out.append(f'<div class=ln-note>{esc(warning)}</div>')
+    out.append(_rail(games, game, {'stat': stat} if stat else {}, now) + _heading(game, 'Tip-off', now))
     if game['last_ok_at']:
         out.append(_props(conn, game, stat, now))
-    return _open(find=True) + ''.join(out) + '</div>' + _tail()
+    return _open(find=True, sports=sports) + ''.join(out) + '</div>' + _tail()
 
 
-def _open(find=False):
+SPORT_NAMES = {'nba': 'NBA', 'nfl': 'NFL', 'soccer': 'Soccer'}
+
+
+def _sport_row(market, end):
+    """One line of another sport. Its sides can be team names, which a spread already spells out in the title."""
+    if market['kind'] == 'spread' and market['line']:       # a level spread keeps the names: "Buy 0" says nothing
+        market = {**market, 'yes_label': market['yes_label'].rsplit(' ', 1)[-1], 'no_label': market['no_label'].rsplit(' ', 1)[-1]}
+    return _row(market, market['history'], market['hour_ago_yes'], end)
+
+
+def render_sport(data, sports, now=None):
+    """The page for a sport other than the NBA, from sports_data.load_sport()."""
+    now = now or datetime.now(timezone.utc)
+    sport, game = data['sport'], data['game']
+    start = _open(find=bool(game), sports=sports, sport=sport)
+    out = []
+    if data['error']:
+        out.append(f'<div class=ln-note>The saved {esc(data["name"])} lines could not be read ({esc(data["error"])}). '
+                   'This page will try again in a minute.</div>')
+    elif data['list_stale']:
+        checked = data['list_ok_at']
+        out.append('<div class=ln-note>The game schedule is out of date. '
+                   + (f'It was last checked {when(checked)}.' if checked else 'It has not been checked yet.') + '</div>')
+    if game:
+        out.append(_rail(data['games'], game, {'sport': sport}, now) + _heading(game, 'Kickoff', now))
+        if data['markets']:
+            end = _parse_time(game['last_ok_at']) or now
+            out.append(_stat_nav(data['stats'], data['stat'], {'sport': sport, 'game': game['event_slug']}))
+            out.append(PRICE_NOTE + 'Movement and history follow the first price in each row.</p>')
+            out.append(_groups([m for m in data['markets'] if data['stat'] in ('all', m['stat'])], None, lambda m: _sport_row(m, end)))
+        elif game['last_ok_at']:
+            out.append('<div class=card>No lines are posted for this game yet.</div>')
+    elif not data['error']:
+        out.append(f'<div class=card>No {esc(data["name"])} games are listed on Polymarket right now.</div>')
+    return start + ''.join(out) + '</div>' + _tail()
+
+
+def _open(find=False, sports=(), sport='nba'):
     box = '<input class=find id=find-player type=search placeholder="Find a player" aria-label="Find a player" autocomplete=off>' if find else ''
-    return f'<div class=ln-top><h1>Lines</h1>{box}</div><div id=lines data-live>'
+    links = ''.join(f'<a href="/lines{"" if s["code"] == "nba" else "?sport=" + esc(s["code"])}"' + (' aria-current=true' if s['code'] == sport else '')
+                    + f'>{esc(s["name"])}</a>' for s in sports) if len(sports) > 1 else ''
+    return (f'<div class=ln-top><h1>Lines</h1>{box}</div><div id=lines data-live data-sport={esc(sport)}>'
+            + (f'<nav class="seg sports" aria-label="Sport">{links}</nav>' if links else ''))
 
 
 def _tail():
     return '<div id=ln-offline class=ln-note hidden>This page could not refresh. It will try again in a minute.</div>'
 
 
+def _other_sports(cfg):
+    """(sports_data module or None, sports to offer). Any problem there leaves the NBA page as it was."""
+    try:
+        from . import sports_data
+        return sports_data, sports_data.available_sports(cfg)
+    except (ImportError, sqlite3.Error, OSError):
+        return None, []
+
+
 def lines_body(cfg, query):
     """HTML for the dashboard's /lines route; `query` is the parse_qs dictionary."""
+    game, stat, sport = (query.get(name, [''])[0] for name in ('game', 'stat', 'sport'))
+    module, sports = _other_sports(cfg)
+    if sport != 'nba' and any(s['code'] == sport for s in sports):
+        return render_sport(module.load_sport(cfg, sport, game, stat), sports)
     path = lines_db_path(cfg)
     if not path.exists():
-        return render_lines(None)
+        return render_lines(None, sports=sports)
     conn = None
     try:
         conn = sqlite3.connect(f'file:{path}?mode=ro', uri=True, timeout=5)
         conn.row_factory = sqlite3.Row
-        return render_lines(conn, query.get('game', [''])[0], query.get('stat', [''])[0])
+        return render_lines(conn, game, stat, sports=sports)
     except sqlite3.Error as exc:
-        return (_open() + '<div class=ln-note>The saved lines could not be read '
+        return (_open(sports=sports) + '<div class=ln-note>The saved lines could not be read '
                 f'({type(exc).__name__}). This page will try again in a minute.</div></div>' + _tail())
     finally:
         if conn:

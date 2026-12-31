@@ -70,3 +70,38 @@ def test_refuses_weak_password(cfg, monkeypatch):
     from parlaybot.dashboard import serve
     monkeypatch.setenv("DASHBOARD_PASSWORD", "short")
     assert serve(cfg) == 2
+
+
+def test_login_can_be_off_for_localhost_only(cfg, db, monkeypatch):
+    from parlaybot import dashboard
+    monkeypatch.setattr('parlaybot.dashboard.ScheduleCache.get', lambda self, **kwargs: {})
+    started = []
+    monkeypatch.setattr(dashboard, 'ThreadingHTTPServer',
+                        lambda address, handler: started.append((address, handler)) or type('S', (), {'serve_forever': lambda self: None})())
+    monkeypatch.setenv('DASHBOARD_LOGIN', 'off')
+    monkeypatch.delenv('DASHBOARD_PASSWORD', raising=False)
+    for host in ('0.0.0.0', '::', '10.0.0.5'):
+        monkeypatch.setenv('DASHBOARD_HOST', host)
+        assert dashboard.serve(cfg) == 2
+    monkeypatch.delenv('DASHBOARD_HOST')
+    assert dashboard.serve(cfg) == 2 and not started
+    monkeypatch.setenv('DASHBOARD_HOST', '127.0.0.1')
+    assert dashboard.serve(cfg) == 0 and started[0][0][0] == '127.0.0.1'
+
+    httpd = ThreadingHTTPServer(('127.0.0.1', 0), started[0][1])
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    url = f'http://127.0.0.1:{httpd.server_port}/'
+    try:
+        assert _get(url).status == 200
+        for name, code in (('localhost:8095', 200), ('evil.example', 403), ('localhost.evil.example:8095', 403), ('[', 403)):
+            request = urllib.request.Request(url, headers={'Host': name})
+            try:
+                seen = urllib.request.urlopen(request, timeout=5).status
+            except urllib.error.HTTPError as error:
+                seen = error.code
+            assert seen == code, name
+        with pytest.raises(urllib.error.HTTPError) as e:       # starting a run still needs the page's own token
+            urllib.request.urlopen(urllib.request.Request(url + 'run', data=b'csrf=bad'), timeout=5)
+        assert e.value.code == 403
+    finally:
+        httpd.shutdown()

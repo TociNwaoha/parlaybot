@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
 from .pm_client import PolymarketUS, amount
-from .dashboard_legs import enrich_legs, leg_result, final_score
+from .dashboard_legs import LegSources, enrich_legs, leg_result, final_score
 
 ET = ZoneInfo("America/New_York")
 
@@ -79,8 +79,9 @@ def gather_performance(conn, mode, strategy=None, version=None, variant=None):
     rows = [dict(r) for r in conn.execute(
         "SELECT p.*, r.id AS existing_run_id FROM parlays p LEFT JOIN runs r ON r.id=p.run_id "
         "WHERE p.mode=? AND p.status IN ('SETTLED','FILLED','UNKNOWN')" + extra, args)]
+    sources = LegSources(conn)
     for p in rows:
-        p["legs"] = enrich_legs(conn,p,[dict(r) for r in conn.execute("SELECT * FROM legs WHERE parlay_id=? ORDER BY idx", (p["id"],))])
+        p["legs"] = enrich_legs(conn,p,[dict(r) for r in conn.execute("SELECT * FROM legs WHERE parlay_id=? ORDER BY idx", (p["id"],))], sources)
     settled = sorted((p for p in rows if p["status"] == "SETTLED"),
                      key=lambda p: (_time(p["settled_at"] or p["updated_at"]), p["id"]))
     opened = sorted((p for p in rows if p["status"] in ("FILLED", "UNKNOWN")),

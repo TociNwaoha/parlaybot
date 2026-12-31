@@ -93,7 +93,7 @@ retry could buy twice.
 The dashboard uses HTTP Basic authentication and refuses to start with a password under 12
 characters. Pages read the database in read-only mode. Two actions change something, and both
 check a CSRF token: starting a slate, and the manual betting form above. It serves plain HTTP, so
-it belongs behind a private network or a tunnel.
+it belongs behind a private network or a tunnel. `DASHBOARD_LOGIN=off` removes the login, and only starts on 127.0.0.1.
 
 ## Data
 

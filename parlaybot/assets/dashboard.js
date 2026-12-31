@@ -93,6 +93,29 @@
     }
   }
 
+  /* Starting a run costs AI credits, so the button asks once before it goes */
+  document.addEventListener('submit', event => {
+    const form = event.target.closest('form[data-confirm]');
+    if (!form || form.dataset.sure) return;
+    event.preventDefault();
+    const button = form.querySelector('button'), label = button.textContent;
+    form.dataset.sure = 'yes'; button.textContent = form.dataset.confirm;
+    setTimeout(() => { delete form.dataset.sure; button.textContent = label; }, 5000);
+  });
+  document.addEventListener('change', event => { if (event.target.matches('form[data-auto] select')) event.target.form.requestSubmit(); });
+  // "/" jumps to the player search, as on most sites with one
+  document.addEventListener('keydown', event => {
+    const find = document.getElementById('find-player');
+    if (event.key !== '/' || !find || event.ctrlKey || event.metaKey || event.target.matches('input,select,textarea')) return;
+    event.preventDefault(); find.focus();
+  });
+  // Long rows open at the game or stat on screen
+  for (const row of $$('.rail,.stats')) {
+    const current = row.querySelector('[aria-current=true]');
+    if (current) row.scrollLeft = current.offsetLeft - row.offsetLeft - 16;
+  }
+  if (location.search.includes('started=1')) history.replaceState(null, '', location.pathname);
+
   /* Chart tooltips: the nearest point to the pointer */
   const tip = document.createElement('div');
   tip.id = 'tip'; tip.hidden = true; document.body.append(tip);
@@ -127,11 +150,11 @@
         if (!old || served.get(fresh.id) === html || old.contains(document.activeElement) && document.activeElement.matches('input,select')) continue;
         served.set(fresh.id, html);
         const folds = new Map($$('details[data-key]', old).map(d => [d.dataset.key, d.open]));
-        const slid = $$('.rail,.scroll', old).map(row => row.scrollLeft), before = prices(old);
+        const slid = $$('.rail,.stats,.scroll', old).map(row => row.scrollLeft), before = prices(old);
         const at = document.activeElement?.closest?.('a,button,summary'), index = old.contains(at) ? $$('a,button,summary', old).indexOf(at) : -1;
         old.replaceChildren(...fresh.childNodes);
         for (const d of $$('details[data-key]', old)) if (folds.has(d.dataset.key)) d.open = folds.get(d.dataset.key);
-        $$('.rail,.scroll', old).forEach((row, i) => { row.scrollLeft = slid[i] || 0; });
+        $$('.rail,.stats,.scroll', old).forEach((row, i) => { row.scrollLeft = slid[i] || 0; });
         if (index >= 0) $$('a,button,summary', old)[index]?.focus({ preventScroll: true });
         for (const cell of $$('[data-price]', old)) {
           const was = before.get(cell.dataset.price), now = parseFloat(cell.textContent);
