@@ -1,0 +1,10 @@
+[Unit]
+Description=Record public Polymarket NFL and soccer prices
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/parlaybot
+ExecStart=/opt/parlaybot/.venv/bin/python -m parlaybot.sports_lines
+TimeoutStartSec=240

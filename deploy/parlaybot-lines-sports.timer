@@ -1,0 +1,10 @@
+[Unit]
+Description=Record NFL and soccer prices every 5 minutes
+
+[Timer]
+OnCalendar=*:03/5
+AccuracySec=5s
+Unit=parlaybot-lines-sports.service
+
+[Install]
+WantedBy=timers.target
