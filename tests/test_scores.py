@@ -85,3 +85,9 @@ def test_no_trade_outside_the_rules(row):
 
 def test_clock():
     assert minutes_left("08:30") == 8.5 and minutes_left("") is None
+
+
+def test_break_after_the_first_quarter_counts_but_halftime_does_not():
+    end = lambda name: ticks((name, "", -10, .60), (name, "", -10, .60))
+    assert trade(end("End Q1"), 0, 1)["quarter"] == 1
+    assert trade(end("End Q2"), 0, 1) is None

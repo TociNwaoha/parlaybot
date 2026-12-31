@@ -10,7 +10,8 @@ VERSION = "Swing v2"
 FAVORITE, DEFICIT, MIN_DROP, MIN_ASK = (0.65, 0.90), (6, 14), 0.05, 0.45
 TARGET, GIVE_UP, FIRST_MINUTES = 0.10, 20, 6
 SCREEN_DAYS, DECISION_TRADES = 42, 100
-QUARTERS = {"Q1": 1, "Q2": 2, "HT": 2.5, "Q3": 3, "Q4": 4}
+# The feed writes breaks as "End Q1" with no clock. The break after the first quarter is inside the buy window; halftime is not.
+QUARTERS = {"Q1": 1, "END Q1": 1, "Q2": 2, "END Q2": 2.5, "HT": 2.5, "Q3": 3, "END Q3": 3, "Q4": 4}
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,8 @@ def _quarter(tick):
 
 def _signal(tick, before):
     quarter, left = _quarter(tick), minutes_left(tick.clock)
+    if (tick.period or "").upper() == "END Q1":
+        left = 0
     if quarter not in (1, 2) or left is None or (quarter == 1 and left > 12 - FIRST_MINUTES):
         return False
     return (tick.lead is not None and tick.ask is not None and DEFICIT[0] <= -tick.lead <= DEFICIT[1]
