@@ -9,6 +9,7 @@ and not a complete history.
   that way on any other address, and answers only requests addressed to localhost.
 
 ## 2026-12-30
+- Added a recorder for NFL and soccer prices, with its own database and timer.
 - The Lines page can show NFL and soccer beside the NBA: a switcher lists only sports that have games, and game lines
   (moneyline, spread, totals, a soccer result with its draw) sit above player props. The NBA page is unchanged without that data.
 - Made the Parlays page fast. It re-read a run's whole saved research for every leg; now each run is read once and

@@ -2,16 +2,56 @@
 
 [![CI](https://github.com/TociNwaoha/parlaybot/actions/workflows/ci.yml/badge.svg)](https://github.com/TociNwaoha/parlaybot/actions/workflows/ci.yml)
 
-An NBA research and paper-trading system for Polymarket US. It finds tonight's games and
-player-prop markets, filters them with fixed rules, asks language models to combine the
-survivors into parlays, and then tries to reject each parlay on price. Everything it proposes
-is stored and settled, including what it rejected, so the results can be measured.
+Parlaybot looks for mispriced sports bets on Polymarket US and tests each idea before any money is at
+risk. It records live prices, filters NBA player props with fixed rules, asks a council of language
+models to build parlays, rejects the ones that are not worth their price, and scores everything it
+considered, including what it turned down.
 
-**It has not shown a profit, and it has never placed a real-money bet.** Live trading is switched off.
+**No strategy here has been shown to make a profit, and the bot has never placed a real-money bet.** Live
+trading is switched off. The point of the project is a system that can tell a real edge from a lucky streak.
 
 ![Dashboard home page with sample data](docs/images/dashboard-home.png)
 
 _The dashboard, shown with made-up players and prices._
+
+## What is in it
+
+- **A full pipeline**, from market data to filters, model council, pricing, risk limits, approval, paper fills and settlement.
+- **Price recorders** for NBA, NFL and soccer lines every five minutes, and live NBA scores every minute.
+- **A research process** that fixes the rules and the pass mark before looking at results.
+- **A dashboard** built on the Python standard library: today's games, price moves, every pick and its outcome.
+- **Safety controls**: paper by default, a person approves each pick, stake caps, a kill switch, and no automatic retry
+  when an order's outcome is unclear.
+- **Automated tests** on every push, with a scan of the full history for leaked secrets.
+
+## How an idea is tested
+
+1. **Write the rules first.** Entry rules, fees and the pass mark are written down before any result is calculated.
+   For the hit count and Light purple studies, a hash of the rules and code makes later changes visible.
+2. **Test on past prices.** Trades use recorded asking prices and pay fees, with a period held out where possible.
+3. **Measure the uncertainty.** Whole games are resampled 10,000 times, because props from one game rise and fall together.
+4. **Stop or go to paper.** A failed idea is stopped and stays in the repository as a negative result. A survivor must
+   still pass a paper test.
+5. **Only then discuss real money.** Nothing has reached this step.
+
+## What the tests found
+
+| Idea | Sample | Result after fees | Verdict |
+|---|---|---|---|
+| [Hit count v1](docs/research/hit-count-v1.md): props a player clears almost every game | 2,623 held-out props | -0.4 cents (95% range -2.1 to +1.3) | Stopped |
+| [Swing v1](docs/research/swing-v1.md): buy a favorite that falls behind, sell on the comeback | 132 trades | -6.4 cents (-8.8 to -4.1) | Stopped |
+| [Light purple v1](docs/research/light-purple-v1.md): strict player rules on free data | 583 props | 0.0 cents (-4.2 to +3.8) | On paper, unproven |
+| [Swing v2](docs/research/swing-v2-rules.md): the same idea using the real score | None yet | None yet | Recording scores |
+| Purple props: the original premium tier | 101 saved props | +8.4 points | A lead, not proof |
+| Purple and green props together | Saved props | No edge in the first half of the period | Failed |
+| Parlays chosen by the models | 177 decided, 102 won | about -1.5% | No edge shown |
+
+Results are per $1 contract unless marked. Hit count, Swing and Light purple assume a 0.11 fee rate. Nearly all of the 177
+parlays had been rejected by the price gate and were only tracked. They are priced at the product of
+their leg prices; a real quote on related legs usually costs more, so -1.5% is likely optimistic.
+
+One lesson repeated: Hit count v1 showed +2.6 cents on the first two weeks and -0.4 on the held-out dates. Stopping at the
+first number would have given the wrong answer.
 
 ## How a pick flows through the system
 
@@ -40,20 +80,6 @@ flowchart TD
 5. **Price.** `pricer.py` averages the model's probability with the market's, subtracts fees, and requires a minimum edge.
 6. **Approve.** A pick that passes goes to Telegram, where only allowlisted users can approve it.
 7. **Settle.** `settle.py` uses the exchange's own settlements and scores every pick, bet or not.
-
-## Results so far
-
-| Measure | Result | What it means |
-|---|---|---|
-| Real-money bets | 0 | No live fills and no manual bets |
-| Decided picks | 102 won, 75 lost | Nearly all were rejected by the price gate and only tracked |
-| Return on those picks | about -1.5% | After API fees, priced at the product of the leg prices |
-| Purple props | +8.4 points after fees | Only 101 saved props: a lead, not proof |
-| Purple and green together | Failed | The edge had to hold in both halves of the period, and it was zero in the first |
-
-A real quote on correlated legs usually costs more than the product of the leg prices, so the
--1.5% is likely optimistic. A four-week paper test of purple props is built with its pass mark fixed
-in advance. It is switched off and has recorded no picks.
 
 ## Stack
 
@@ -84,14 +110,14 @@ systemd. CI does not deploy anything.
 
 ## Status
 
-- **Working:** filters, picker, council, pricing, tracking, dashboard, and a recorder that saves prop prices every five minutes.
+- **Working:** filters, picker, council, pricing, tracking, dashboard, and recorders for NBA, NFL and soccer prices and live NBA scores. Only the NBA has picks.
 - **On paper now:** [Light purple v1](docs/research/light-purple-v1.md), which uses Polymarket lines and Sleeper's free injury list.
   It broke even on past prices (0.0 cents after fees, 95% range -4.2 to +3.8), so it is an unproven experiment.
 - **Built but off:** live trading, manual betting, the purple paper test.
 - **Unused:** `stats_feed.py`, a BALLDONTLIE client tested only against mocked responses. The owner chose
   not to use its API key. The purple test depends on it and stays off: a study found that Polymarket data alone cannot replace it.
-- **Tested and stopped:** Hit count v1, a strategy using only Polymarket data. On 2,623 held-out props its edge was
-  -0.4 cents after fees (95% range -2.1 to +1.3), so its paper test was not started.
+- **Tested and stopped:** Hit count v1 and Swing v1. Neither reached a paper test.
+- **Collecting data:** Swing v2, whose rules were written before the first live score was recorded.
 - **Not connected:** `strategy_d.py` has rules and tests, but the slate run does not call it.
 
 ## Documentation
@@ -99,6 +125,6 @@ systemd. CI does not deploy anything.
 - [Architecture](docs/ARCHITECTURE.md)
 - [Testing and CI](docs/TESTING.md)
 - [Development log](docs/DEVLOG.md)
-- [Research](docs/research/README.md): three studies, including the negative result above
+- [Research](docs/research/README.md): each study with its rules, method, results and limits
 - [Decision records](docs/decisions/README.md)
 - [Project context](docs/context/README.md): the strategy spec and the playbook the models read

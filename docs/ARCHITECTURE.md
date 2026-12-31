@@ -11,6 +11,8 @@ separate systemd units, so a failed slate cannot take down the dashboard or the 
 | `parlaybot-bot` | `python -m parlaybot bot` | Telegram approvals, expiry, settlement every 10 minutes, nightly backup |
 | `parlaybot-dashboard` | `python -m parlaybot dashboard` | Web pages |
 | `parlaybot-lines` | `python -m parlaybot.lines` | Records prop prices every five minutes |
+| `parlaybot-lines-sports` | `python -m parlaybot.sports_lines` | Records NFL and soccer prices every five minutes |
+| `parlaybot-scores` | `python -m parlaybot.scores` | Records live NBA scores beside the moneyline price every minute |
 | `parlaybot-propwatch` | `python -m parlaybot propwatch` | Records hourly how many props each game has |
 | `parlaybot-purple-test`, `parlaybot-purple-settle` | `python -m parlaybot.purple_test` | The purple paper test |
 | `parlaybot-light-purple-report`, `-collect`, `-record`, `-settle` | `python -m parlaybot.light_purple_test` | The Light purple paper test: injury report, finished games, entries at 17:45 ET, results |
@@ -30,9 +32,9 @@ separate systemd units, so a failed slate cannot take down the dashboard or the 
 | Slate run | `phase1_slate.py` (current), `slate.py` (original version; its helpers are still used) |
 | Money controls | `pricer.py`, `risk.py`, `executor.py`, `manual_betting.py`, `game_start.py` |
 | Results | `settle.py`, `stat_tracking.py`, `performance.py`, `slate_report.py` |
-| Recorders | `lines.py`, `propwatch.py`, `purple_test.py`, `light_purple_test.py`, `light_purple_watchdog.py` |
-| Shared by research | `hit_count_rules.py` (locked), used by `scripts/hit_count_history.py` and Light purple |
-| Interface | `dashboard*.py`, `lines_page.py`, `light_purple_page.py`, `assets/`, `telegram.py`, `bot.py` |
+| Recorders | `lines.py`, `sports_lines.py`, `scores.py`, `propwatch.py`, `purple_test.py`, `light_purple_test.py`, `light_purple_watchdog.py` |
+| Shared by research | `hit_count_rules.py` (locked), used by `scripts/hit_count_history.py` and Light purple; `swing_rules.py`, `swing_score_rules.py` |
+| Interface | `dashboard*.py`, `lines_page.py`, `sports_data.py`, `light_purple_page.py`, `assets/`, `telegram.py`, `bot.py` |
 
 ## The slate run
 
@@ -102,6 +104,9 @@ it belongs behind a private network or a tunnel. `DASHBOARD_LOGIN=off` removes t
   write lock. A row is written only when a market changes, and a second table logs each check, so the
   price at any checked time can still be recovered.
 
+- `data/lines_sports.db` holds NFL and soccer prices. It has its own file and timer, so a problem there cannot affect
+  NBA collection, and code that reads the NBA file never sees another sport.
+- `data/scores.db` holds live scores and the matching moneyline prices for the Swing v2 test.
 - `data/light-purple/` holds the Light purple paper test: its own database, injury reports and locked rules.
 
 None of this data is in the repository.
