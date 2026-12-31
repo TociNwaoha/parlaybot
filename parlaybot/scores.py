@@ -15,7 +15,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from .lines import _price, quiet_until, stamp
+from .lines import _price, stamp
 from .markets import _events_from, _parse_time, classify
 from .pm_client import PMError, PolymarketUS
 
@@ -88,8 +88,6 @@ def save(conn, event, now):
 
 def collect(pm, conn, now=None):
     now = now or datetime.now(timezone.utc)
-    if quiet_until(now):
-        return {'skipped': 'quiet window'}
     pause = _parse_time(_meta(conn, 'paused_until'))
     if pause and pause > now:
         return {'skipped': 'pause after a refused or limited request'}

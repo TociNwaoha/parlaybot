@@ -27,3 +27,7 @@ Polymarket US public data only, NBA games only.
 ## Note added December 30, 2026, 8:20 PM Eastern
 During the first live games the feed was seen to write breaks as "End Q1" with no clock. The code now counts the break after the
 first quarter as inside the buy window, as rule 2 says, and halftime as outside it. No trade had been scored. The rules are unchanged.
+
+## Note added December 31, 2026
+The recorder no longer pauses at 12:10-12:30 and 17:40-18:00 Eastern, so the gaps listed under Limits end with this change.
+One request a minute does not get in the way of other jobs. No trade had been scored, and the trading rules are unchanged.

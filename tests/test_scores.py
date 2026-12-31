@@ -51,9 +51,13 @@ def test_no_request_when_nothing_is_near_and_game_ends(conn):
     assert tuple(conn.execute("SELECT finished, final_score FROM score_games").fetchone()) == (1, "100-99")
 
 
-def test_leader_markets_and_quiet_window_are_skipped(conn):
+def test_leader_markets_are_skipped(conn):
     assert collect(Fake([event(slug="nba-lead-pts-2026-12-30")]), conn, NOW)["rows"] == 0
-    assert "skipped" in collect(Fake(), conn, datetime(2026, 12, 30, 22, 45, tzinfo=timezone.utc))
+
+
+def test_records_through_the_early_evening(conn):
+    now = datetime(2026, 12, 30, 22, 45, tzinfo=timezone.utc)       # 5:45 PM Eastern
+    assert collect(Fake([event(startTime="2026-12-30T22:00:00Z")]), conn, now)["rows"] == 1
 
 
 def test_refusal_pauses(conn):
