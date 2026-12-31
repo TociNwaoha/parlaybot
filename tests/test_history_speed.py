@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 
 from parlaybot import dashboard_legs
 from parlaybot.dashboard import CSS
-from parlaybot.dashboard_today import FEW, gather_parlays, gather_today, render_parlay_card, render_parlays, render_today
+from parlaybot.dashboard_today import gather_parlays, gather_today, render_parlay_card, render_parlays, render_today
 from .test_dashboard import _get, server  # noqa: F401
 
 NOW = datetime(2026, 12, 1, 20, tzinfo=timezone.utc)
@@ -66,11 +66,9 @@ def test_route_survives_odd_page_numbers_and_compresses(server):  # noqa: F811
 
 def test_small_samples_show_counts_not_percentages(db):
     data = gather_today(db.conn)
-    data.update(premium_settled=6, premium_hits=6)
+    data['settled'] = [{'mode': 'paper', 'n': 1, 'won': 0, 'pnl': -.68}]
     page = render_today(data, CSS, {})
-    assert '6 of 6' in page and 'Too few settled legs to judge' in page and '100%<' not in page
-    data.update(premium_settled=FEW, premium_hits=21)
-    assert '70%' in render_today(data, CSS, {})
+    assert '−$0.68' in page and '1 practice bet finished' in page and '0%<' not in page
 
 
 def test_finished_parlays_offer_no_bet_button():

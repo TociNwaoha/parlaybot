@@ -9,10 +9,13 @@ from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
+from .dashboard_explain import render_status
 from .dashboard_home import games_on, render_market_game, render_top
 from .dashboard_schedule import dates
-from .dashboard_shell import CSS, SPORT, document
+from .dashboard_shell import CSS, RETIRED, SPORT, document
+from .lines import _parse_time
 from .links import event_url
+from .prop_board import HOW_TO_READ,choose,render_rows
 from .dashboard_legs import LegSources,enrich_legs,leg_result,final_score
 
 ET=ZoneInfo('America/New_York')
@@ -38,7 +41,6 @@ def _exists(conn,name):
 
 
 PAGE_SIZE=40
-FEW=30          # below this many results a percentage says very little
 
 
 def hydrate_parlay(conn,row,sources=None):
@@ -158,11 +160,22 @@ def _tip(value):
 STATUS_WORDS={'PENDING':'Waiting for approval','APPROVED':'Approved','EXECUTING':'Placing','FILLED':'Open','UNKNOWN':'Needs checking',
               'FAILED':'Failed','NO_FILL':'Not filled','DECLINED':'Declined','EXPIRED':'Expired','PRICER_REJECTED':'Rejected on price',
               'WATCHLIST':'Watchlist','COUNCIL_PASSED':'Council passed on it','SETTLED':'Settled','WON':'Won','LOST':'Lost','VOID':'Void'}
+UNBET=('PRICER_REJECTED','WATCHLIST','EXPIRED','DECLINED','NO_FILL','COUNCIL_PASSED')
+WOULD={'WON':'would have won','LOST':'would have lost','VOID':'would have been void'}
 SIDE_WORDS={'SIDE_BUY':'Yes','SIDE_SELL':'No'}
 
 
 def plain_status(status):
     return ' · '.join(STATUS_WORDS.get(part,part) for part in str(status).split(' · '))
+
+
+def picked(value,year=False):
+    """'Tue, Dec 2, 12:23 PM ET', or None when the saved time is missing or unreadable."""
+    try:
+        at=datetime.fromisoformat(str(value).replace('Z','+00:00')).astimezone(ET)
+    except ValueError:
+        return None
+    return at.strftime('%A, %B %-d'+('' if at.year==datetime.now(ET).year else ', %Y') if year else '%a, %b %-d, %-I:%M %p ET')
 
 
 def proposal_bucket(p):
@@ -183,9 +196,13 @@ def render_parlay_card(p,schedule=None,scores=None):
     gamekeys=','.join(sorted({str(x.get('event_slug')) for x in p.get('legs',[]) if x.get('event_slug')}))
     price=p.get('fill_price') or p.get('indicative_price');payout=f'{1/price:.2f}x' if isinstance(price,(int,float)) and price>0 else '—'
     need=p.get('needs_to_hit');need=(p.get('indicative_price') or 0)+(p.get('fee_est') or 0) if need is None and p.get('indicative_price') is not None else need
-    model=p.get('model_p_joint') if variant=='council' else None
-    out.append(f'<article class="parlay {"started" if is_started else ""}" data-card data-strategy="{esc(strategy)}" data-status="{esc(proposal_bucket(p))}" data-games="{esc(gamekeys)}"><div class=p-head><div class=p-title><div class=strat>Strategy {esc(strategy)} · {esc(variant)}</div><h3>{esc(p.get("game_label") or "Parlay")} · #{esc(p.get("id"))}</h3></div><span class="pill {tone}" title="{esc(status)}">{esc(plain_status(status))} · {esc(p.get("mode"))}</span></div><div class=p-odds>')
-    for label,value in [('Price',percent(price,1)),('Pays',payout),('Needs to hit',percent(need,1)),('Council says',percent(model,1))]:
+    label=plain_status(status)+(' · '+str(p.get('mode')) if p.get('mode')!='live' or p.get('status') in ('APPROVED','EXECUTING','FILLED','SETTLED','UNKNOWN') else '')
+    if p.get('status') in UNBET and p.get('outcome') in WOULD:
+        label,tone='Not bet · '+WOULD[p['outcome']],'rej'
+    when,first=picked(p.get('created_at')),picked(p.get('tip_time'))
+    dated=f'<div class=picked>Picked <time datetime="{esc(p.get("created_at"))}">{esc(when)}</time>'+(f' · first game {esc(first)}' if first else '')+'</div>' if when else '<div class=picked>Pick date not saved</div>'
+    out.append(f'<article class="parlay {"started" if is_started else ""}" data-card data-strategy="{esc(strategy)}" data-status="{esc(proposal_bucket(p))}" data-games="{esc(gamekeys)}"><div class=p-head><div class=p-title><div class=strat>Strategy {esc(strategy)} · {"council" if variant=="council" else "single AI"}</div><h3>{esc(p.get("game_label") or "Parlay")} · #{esc(p.get("id"))}</h3></div><span class="pill {tone}" title="{esc(status)}">{esc(label)}</span></div>{dated}<div class=p-odds>')
+    for label,value in [('Price',percent(price,1)),('Pays',payout),('Needs to hit',percent(need,1)),('AI says',percent(p.get('model_p_joint'),1))]:
         out.append(f'<div><div class=k>{esc(label)}</div><div class=v>{esc(value)}</div></div>')
     out.append('</div>')
     if p.get('status_reason'):
@@ -209,14 +226,15 @@ def render_parlay_card(p,schedule=None,scores=None):
         team_text=(str(team)+' · ') if team else ''
         url=event_url(leg.get('event_slug'));link=f' · <a href="{esc(url)}" rel="noopener noreferrer">Open on Polymarket</a>' if url else ''
         out.append(f'<li class=leg>{_avatar(name,team,schedule)}<div class=who><b>{esc(name)}</b><span>{esc(team_text)}{esc(SIDE_WORDS.get(leg.get("side"),leg.get("side")))}{link}</span></div><div class=line><b>{esc(line_text)}</b><span>{esc(result)}</span></div></li>')
-    finished=is_started or proposal_bucket(p)=='settled'
+    tip=_parse_time(p.get('tip_time'))
+    finished=is_started or proposal_bucket(p)=='settled' or bool(tip and tip<datetime.now(timezone.utc))
     out.append('</ul>'+('' if finished else '<div class=p-foot><span class=need>Approvals happen in Telegram</span><span class=spacer></span>'))
     if str(p.get("id") or "").isdigit() and not finished:
         out.append(f'<a class=btn-primary href="/parlays/{int(p["id"])}/bet">Use parlay</a>')
 
-    if p.get('status')=='PENDING':
+    if p.get('status')=='PENDING' and not finished:
         out.append('<div class=p-actions><button class=btn-ghost type=button disabled title="Use Telegram">Decline</button><button class=btn-ok type=button disabled title="Use Telegram">Approve</button></div>')
-    out.append(('' if finished else '</div>')+'<details class=why data-key="why-'+esc(p.get('id'))+'"><summary>How the council decided</summary><div class=council>')
+    out.append(('' if finished else '</div>')+'<details class=why data-key="why-'+esc(p.get('id'))+'"><summary>'+('How the council decided' if any((p.get('council') or {}).values()) else 'Why the AI picked it')+'</summary><div class=council>')
     reason=p.get('rationale') or p.get('status_reason')
     if reason:out.append(f'<div class=voice><b>Reason</b><p>{esc(reason)}</p></div>')
     for label,value in (p.get('council') or {}).items():
@@ -234,7 +252,7 @@ def render_today(d,css=CSS,context=None):
     parlays=active+started
     refresh=5 if any(item.get('error')=='Loading schedule…' for item in schedule.values()) else 60
     home=d.get('home') or {'games':[],'moves':[]}
-    out=['<main>',render_top(home,schedule,now),'<div class=wrap id=today data-live>']
+    out=['<main>',render_top(home,schedule,now),'<div class=wrap id=today data-live>',render_status(d.get('status') or [])]
     if d.get('run_started'):out.append('<p class="ln-note good" role=status>Run started. New picks show up here in a few minutes.</p>')
     out.append('<div class=sec-h><h2>'+esc(SPORT['league'])+' games</h2><span class=sub>Percentages are win prices on Polymarket</span></div><div class=days role=group aria-label="Pick a day">')
     for i,day in enumerate(days):
@@ -270,10 +288,11 @@ def render_today(d,css=CSS,context=None):
             tag=game.get('tag');klass='clash' if tag=='Contender clash' else 'blow'
             out.append(f'<div class=foot><span class={"props-ok" if isinstance(n,int) and n>0 else "props-wait"}>{esc(proptext)}</span>'+ (f'<span class="tag {klass}">{esc(tag)}</span>' if tag else '')+'</div></button>')
     out.append('</div>')
-    premium=sum(x['report'].get('color')=='PURPLE' for x in board)
-    settled=d.get('premium_settled',0);hits=d.get('premium_hits',0)
+    tonight=(d.get('props') or {}).get('rows') or []
+    paper=next((r for r in d.get('settled') or [] if r.get('mode')=='paper'),{})
+    paper_pnl=paper.get('pnl') or 0
     pnl=d.get('live_pnl',0) or 0
-    tiles=[('Picks today',str(d.get('picks_today',0)),'Excludes watchlist'),('Premium legs',str(premium),'Latest leg board'),('Real-money profit',f'{"−" if pnl<0 else "+" if pnl>0 else ""}${abs(pnl):.2f}',f'{d["live_settled"]} bets settled this season' if d.get('live_settled') else 'No real-money bets settled'),('Premium hit rate',(percent(hits/settled) if settled>=FEW else f'{hits} of {settled}') if settled else '—',(f'{hits} of {settled} settled legs' if settled>=FEW else 'Too few settled legs to judge') if settled else 'No settled premium legs')]
+    tiles=[('Props on the board',str(len(tonight)),'Open now, any price'),('Parlays picked today',str(d.get('picks_today',0)),'Excludes watchlist'),('Paper profit',f'{"−" if paper_pnl<0 else "+" if paper_pnl>0 else ""}${abs(paper_pnl):.2f}',f'{paper["n"]} practice bet'+('' if paper["n"]==1 else 's')+' finished' if paper.get('n') else 'No practice bets finished'),('Real-money profit',f'{"−" if pnl<0 else "+" if pnl>0 else ""}${abs(pnl):.2f}',f'{d["live_settled"]} bets settled this season' if d.get('live_settled') else 'No real-money bets settled')]
     out.append('<section class=kpis aria-label=Summary>')
     for label,value,note in tiles:
         out.append(f'<div class=kpi><div class=k>{esc(label)}</div><div class="v num">{esc(value)}</div><div class=n>{esc(note)}</div></div>')
@@ -281,15 +300,14 @@ def render_today(d,css=CSS,context=None):
     usage=d.get('llm_today')
     if usage:
         out.append(f"<p class=usage>Today’s LLM usage: {int(usage['tokens']):,} known tokens · ${float(usage['cost']):.4f} estimated peak price" + (' · incomplete usage' if usage['incomplete'] else '') + '</p>')
-    else:
-        out.append('<p class=usage>No AI usage recorded today.</p>')
-    out.append('<div class=main><section class=col id=parlays><div class=sec-h><h2>Latest parlays</h2><span class=sub id=parlay-scope>All games</span><div class="filters right" role=group aria-label=Strategy>')
-    for val,label in [('all','All'),('A','A · Same game'),('B','B · Moneylines'),('C','C · Props')]:
-        out.append(f'<button class=fbtn type=button data-strategy="{val}" aria-pressed="{str(val=="all").lower()}">{esc(label)}</button>')
-    out.append('</div></div><div class=filters role=group aria-label="Proposal status">')
-    for val,label in [('all','All'),('proposed','Proposed'),('watchlist','Watchlist'),('placed','Placed'),('settled','Settled')]:
-        out.append(f'<button class=fbtn type=button data-status-filter="{val}" aria-pressed="{str(val=="all").lower()}">{esc(label)}</button>')
-    out.append('</div><div class=parlays id=parlay-list>')
+    out.append('<div class=main><section class=col id=parlays><div class=sec-h><h2>Latest parlays</h2><span class=sub id=parlay-scope>All games</span></div>')
+    if len(parlays)>5:
+        out.append('<div class=filters role=group aria-label=Strategy>')
+        for val,label in [('all','All'),('A','A · Same game'),('B','B · Winners'),('C','C · Props')]:
+            if val in RETIRED:continue
+            out.append(f'<button class=fbtn type=button data-strategy="{val}" aria-pressed="{str(val=="all").lower()}">{esc(label)}</button>')
+        out.append('</div>')
+    out.append('<div class=parlays id=parlay-list>')
 
     if not parlays:
         out.append('<div class="parlay empty">No picks or watchlist entries in the latest runs.</div>')
@@ -298,31 +316,35 @@ def render_today(d,css=CSS,context=None):
         if is_started and i==len(active):
             out.append('<div class=sec-h><h2>Started</h2><span class=sub>Approval expired after a game started</span></div>')
         out.append(render_parlay_card(p,schedule,d.get('scores',{})))
-    out.append('<div class="parlay empty" id=parlay-filter-empty hidden>No parlays match these filters.</div><p><a href="/parlays">See all parlays</a></p></div></section><section class=col id=board><div class=sec-h><h2>Prop board</h2><span class=sub>Ranked by value, then cushion</span></div><div class=board><div class=board-h><div class=filters role=group aria-label=Tier>')
-    for val,label in [('all','All'),('PURPLE','Premium'),('GREEN','Green'),('YELLOW','Watch')]:
-        out.append(f'<button class=fbtn type=button data-tier-filter="{val}" aria-pressed="{str(val=="all").lower()}">{esc(label)}</button>')
-    out.append('</div><div class=filters role=group aria-label=Stat>')
-    for val in ('all','PTS','REB','AST','PRA'):
-        out.append(f'<button class=fbtn type=button data-stat-filter="{val}" aria-pressed="{str(val=="all").lower()}">{esc("Any stat" if val=="all" else val)}</button>')
-    out.append('</div></div><div id=leg-list>')
-    if not board:out.append('<div class=empty>No green, yellow, or premium legs recorded.</div>')
-    for item in board:
-        r=item['report'];c=r.get('candidate') or {};m=r.get('measurements') or {};tier=r['color'];stat=c.get('stat') or '';hits=m.get('hits_l10');name=c.get('player') or 'Player unavailable';team=c.get('team');line=c.get('line');price=c.get('price')
-        bars=''.join('<i'+(' class=m' if not isinstance(hits,int) or i>=hits else '')+'></i>' for i in range(10));reason=r.get('color_reason') if tier=='YELLOW' else None
-        h15=m.get('hits_l15');n15=m.get('games_l15');cushion=percent(m.get('cushion'));cv=m.get('cv');cv=f'{cv:.2f}' if isinstance(cv,(int,float)) else '—'
-        out.append(f'<div class=legrow data-board-row data-tier="{esc(tier)}" data-stat="{esc(stat)}" data-game="{esc(item.get("event_slug") or "")}">{_avatar(name,team,schedule)}<div class=who><b>{esc(name)}</b><div class=sub>{esc(team or "Team unavailable")} · <span class="badge {"prem" if tier=="PURPLE" else "green" if tier=="GREEN" else "yellow"}">{esc("Premium" if tier=="PURPLE" else tier.capitalize())}</span></div><div class=stats><span class=hits aria-label="{esc(hits)}/10 hits">{bars}</span><span class=num>{esc(hits)}/10 · {esc(h15)}/{esc(n15)}</span><span>median <span class=num>{esc(m.get("median"))}</span></span><span>cushion <span class=num>{esc(cushion)}</span></span><span>CV <span class=num>{esc(cv)}</span></span></div>')
-        if reason:out.append(f'<div class=reason>{esc(reason)}</div>')
-        out.append(f'</div><div class=price><b>{esc(percent(price))}</b><span class=ln>{esc(stat)} {esc(line)}</span></div></div>')
-    out.append('<div class=empty id=board-filter-empty hidden>No legs match these filters.</div></div></div></section></div>')
+    out.append('<div class="parlay empty" id=parlay-filter-empty hidden>No parlays match these filters.</div><p><a href="/parlays">See all parlays</a></p></div></section><section class=col id=board>')
+    today=now.astimezone(ET).date().isoformat()
+    if tonight and d.get('board_date')!=today:
+        best=choose(tonight)[:8]
+        out.append('<div class=sec-h><h2>Prop board</h2><span class=sub>Best recent hit counts, 55¢ to 93¢</span></div>'+HOW_TO_READ+(render_rows(best) if best else '<div class="board empty">No props in this price range right now.</div>')+'<p><a href="/leg-board">See the whole board</a></p>')
+    else:
+        out.append('<div class=sec-h><h2>Prop board</h2><span class=sub>Graded by the picker</span></div><div class=board><div class=board-h><div class=filters role=group aria-label=Tier>')
+        for val,label in [('all','All'),('PURPLE','Premium'),('GREEN','Green'),('YELLOW','Watch')]:
+            out.append(f'<button class=fbtn type=button data-tier-filter="{val}" aria-pressed="{str(val=="all").lower()}">{esc(label)}</button>')
+        out.append('</div><div class=filters role=group aria-label=Stat>')
+        for val in ('all','PTS','REB','AST','PRA'):
+            out.append(f'<button class=fbtn type=button data-stat-filter="{val}" aria-pressed="{str(val=="all").lower()}">{esc("Any stat" if val=="all" else val)}</button>')
+        out.append('</div></div><div id=leg-list>')
+        if not board:out.append('<div class=empty>No green, yellow, or premium legs recorded.</div>')
+        for item in board:
+            r=item['report'];c=r.get('candidate') or {};m=r.get('measurements') or {};tier=r['color'];stat=c.get('stat') or '';hits=m.get('hits_l10');name=c.get('player') or 'Player unavailable';team=c.get('team');line=c.get('line');price=c.get('price')
+            bars=''.join('<i'+(' class=m' if not isinstance(hits,int) or i>=hits else '')+'></i>' for i in range(10));reason=r.get('color_reason') if tier=='YELLOW' else None
+            h15=m.get('hits_l15');n15=m.get('games_l15');cushion=percent(m.get('cushion'));cv=m.get('cv');cv=f'{cv:.2f}' if isinstance(cv,(int,float)) else '—'
+            out.append(f'<div class=legrow data-board-row data-tier="{esc(tier)}" data-stat="{esc(stat)}" data-game="{esc(item.get("event_slug") or "")}">{_avatar(name,team,schedule)}<div class=who><b>{esc(name)}</b><div class=sub>{esc(team or "Team unavailable")} · <span class="badge {"prem" if tier=="PURPLE" else "green" if tier=="GREEN" else "yellow"}">{esc("Premium" if tier=="PURPLE" else tier.capitalize())}</span></div><div class=stats><span class=hits aria-label="{esc(hits)}/10 hits">{bars}</span><span class=num>{esc(hits)}/10 · {esc(h15)}/{esc(n15)}</span><span>median <span class=num>{esc(m.get("median"))}</span></span><span>cushion <span class=num>{esc(cushion)}</span></span><span>CV <span class=num>{esc(cv)}</span></span></div>')
+            if reason:out.append(f'<div class=reason>{esc(reason)}</div>')
+            out.append(f'</div><div class=price><b>{esc(percent(price))}</b><span class=ln>{esc(stat)} {esc(line)}</span></div></div>')
+        out.append('<div class=empty id=board-filter-empty hidden>No legs match these filters.</div></div></div>')
+    out.append('</section></div>')
     latest=d.get('latest_slate_report')
-    out.append('<section><div class=sec-h><h2>Latest slate report</h2></div>')
-    if latest:out.append(f'<div class=card><b>{esc(latest.get("name"))}</b><pre class=report-copy>{esc(latest.get("text"))}</pre></div>')
-    else:out.append('<div class="card dim">No slate report yet.</div>')
-    out.append('</section><section id=rules><div class=sec-h><h2>Active rules</h2></div>')
+    out.append('<section class=notes><div class=sec-h><h2>The picker’s own notes</h2><span class=sub>Raw text it saved for itself</span></div>')
+    if latest:out.append(f'<details class=fold data-key=slate><summary>Last picker report</summary><div><b>{esc(latest.get("name"))}</b><pre class=report-copy>{esc(latest.get("text"))}</pre></div></details>')
     if d.get('rules'):
-        for r in d['rules']:out.append(f'<div class=card>#{esc(r.get("id"))}: {esc(r.get("text"))}</div>')
-    else:out.append('<div class="card dim">No active rules.</div>')
-    out.append(f'</section><section><div class=sec-h><h2>Results and calibration</h2></div><pre>{esc(d.get("report"))}</pre></section></div></main>')
+        out.append('<details class=fold data-key=rules><summary>Active rules</summary><div>'+''.join(f'<p>#{esc(r.get("id"))}: {esc(r.get("text"))}</p>' for r in d['rules'])+'</div></details>')
+    out.append(f'<details class=fold data-key=report><summary>Results so far, in detail</summary><pre>{esc(d.get("report"))}</pre></details></section></div></main>')
     return document('Today',''.join(out),context,'Today',refresh,css)
 
 
@@ -351,12 +373,22 @@ def gather_parlays(conn,strategy='',variant='',status='',now=None,limit=None,pag
     return shown if limit is None else (shown,len(result))
 
 
+def recent_parlays(conn,latest,count=3,now=None):
+    """The latest runs' parlays while they are fresh; otherwise the newest few saved, so the home page never leads with stale ones."""
+    if conn is None:return latest
+    since=((now or datetime.now(timezone.utc))-timedelta(days=2)).isoformat()
+    fresh=[p for p in latest if str(p.get('created_at') or '')>=since]
+    if fresh:return fresh
+    sources=LegSources(conn)
+    return [hydrate_parlay(conn,row,sources) for row in conn.execute("SELECT * FROM parlays WHERE mode!='test' ORDER BY created_at DESC,id DESC LIMIT ?",(count,))]
+
+
 def render_parlays(parlays,strategy='',variant='',status='',scores=None,total=None,page=1):
     def options(values,selected):
         return ''.join(f'<option value="{esc(key)}"'+(' selected' if key==selected else '')+f'>{esc(label)}</option>' for key,label in values)
     out=['<form method=get action="/parlays" class=filters data-auto aria-label="Parlay filters">',
-         '<label>Strategy <select name=strategy>'+options([('','All'),('A','A'),('B','B'),('C','C')],strategy)+'</select></label>',
-         '<label>Variant <select name=variant>'+options([('','All'),('single','Single'),('council','Council')],variant)+'</select></label>',
+         '<label>Strategy <select name=strategy>'+options([(k,v) for k,v in (('','All'),('A','A'),('B','B'),('C','C')) if k not in RETIRED or k==strategy],strategy)+'</select></label>',
+         '<label>Picker <select name=variant>'+options([(k,v) for k,v in (('','All'),('single','Single AI'),('council','Council')) if k not in RETIRED or k==variant],variant)+'</select></label>',
          '<label>Status <select name=status>'+options([('','All'),('proposed','Proposed'),('watchlist','Watchlist'),('placed','Placed'),('settled','Settled')],status)+'</select></label>',
          '<button class=btn-primary type=submit>Apply</button></form>']
     if not parlays:out.append('<p>No parlays match these filters. <a href="/parlays">Show all parlays</a></p>')
@@ -364,8 +396,9 @@ def render_parlays(parlays,strategy='',variant='',status='',scores=None,total=No
         first=(page-1)*PAGE_SIZE+1;out.append(f'<p class=ln-sub>Showing {first}–{first+len(parlays)-1} of {total}, newest first</p>')
     last=None
     for p in parlays:
-        if p['is_today']!=last:
-            out.append('<h2>'+('Today' if p['is_today'] else 'History')+'</h2>');last=p['is_today']
+        day='Today' if p['is_today'] else picked(p.get('created_at'),True) or 'Date not saved'
+        if day!=last:
+            out.append(f'<h2>{esc(day)}</h2>');last=day
         out.append(render_parlay_card(p,scores=scores))
     if total is not None and total>PAGE_SIZE:
         link=lambda label,to:'<a href="/parlays?'+esc(urlencode({k:v for k,v in {'strategy':strategy,'variant':variant,'status':status,'page':to}.items() if v}))+f'">{label}</a>'

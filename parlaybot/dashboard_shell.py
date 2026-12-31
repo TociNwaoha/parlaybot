@@ -13,8 +13,19 @@ SCRIPT = (ASSETS / 'dashboard.js').read_text(encoding='utf-8')
 SPORT = {'code': 'nba', 'league': 'NBA', 'name': 'Basketball'}
 
 NAV = [('Today', '/'), ('Lines', '/lines'), ('Prop board', '/leg-board'), ('Parlays', '/parlays'),
-       ('Performance', '/performance'), ('Light purple', '/light-purple'), ('Purple test', '/purple-test'), ('Runs', '/runs'),
-       ('Agents', '/agents'), ('Strategies', '/strategies')]
+       ('Results', '/performance'), ('Tests', '/light-purple'), ('How it works', '/strategies')]
+# Ideas taken off the main pages. Their pages, code and history stay; delete a name here to bring one back.
+RETIRED = {'B', 'D', 'council', 'purple', 'hit count'}
+PAGE_OF = {'Purple': 'purple', 'AI agents': 'council'}      # pages that belong to one of those ideas
+# Pages that share one menu item, in the order of the links under their heading.
+GROUPS = {'Tests': [('Light purple', '/light-purple'), ('Purple', '/purple-test')],
+          'How it works': [('Strategies', '/strategies'), ('AI agents', '/agents'), ('Run history', '/runs')]}
+INTRO = {'Prop board': 'Tonight’s player props, what they cost, and how often each player has cleared that number lately.',
+         'Parlays': 'Every parlay the bot has put together, when it picked it, and how it turned out. Most were never bet.',
+         'Results': 'Money won and lost on the parlays that were bet, on paper or for real. The Light purple test is counted under Tests.',
+         'Light purple': 'A practice run of one prop rule. It “buys” single props on paper until 200 have finished, then passes or fails.',
+         'Purple': 'This test never started because it needed a paid stats key. Light purple replaced it.',
+         'Run history': 'Each time the parlay picker ran, newest first. Open a run to see everything it looked at. Runs that crashed before picking were not saved, so they are missing here.'}
 FONTS = ('<link rel=preconnect href="https://fonts.googleapis.com"><link rel=preconnect href="https://fonts.gstatic.com" crossorigin>'
          '<link rel=stylesheet href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap">')
 BALL = ('<circle r=14 fill="#ef7a35"/><path d="M-14 0H14M0-14V14M-10-10Q-3 0-10 10M10-10Q3 0 10 10" fill=none stroke="#4a1d08" stroke-width=1.8 />')
@@ -26,11 +37,22 @@ def esc(value):
     return html.escape(str(value), quote=True)
 
 
+def subnav(title):
+    """Links to the other pages under the same menu item, or nothing."""
+    for group in GROUPS.values():
+        group = [(name, url) for name, url in group if PAGE_OF.get(name) not in RETIRED or name == title]
+        if len(group) > 1 and any(name == title for name, _ in group):
+            return '<nav class=seg aria-label="In this section">' + ''.join(
+                f'<a href="{url}"' + (' aria-current=page' if name == title else '') + f'>{esc(name)}</a>' for name, url in group) + '</nav>'
+    return ''
+
+
 def header(info=None, active='Today'):
     info = info or {}
+    active = next((menu for menu, group in GROUPS.items() if any(name == active for name, _ in group)), active)
     mode, csrf = info.get('mode'), info.get('csrf')
     # Paper results are the only ones there are until live trading is on.
-    where = lambda name, url: url + '?mode=paper' if name == 'Performance' and mode == 'PAPER' else url
+    where = lambda name, url: url + '?mode=paper' if name == 'Results' and mode == 'PAPER' else url
     links = ''.join(f'<a href="{where(name, url)}"' + (' aria-current="page"' if active == name else '') + f'>{esc(name)}</a>' for name, url in NAV)
     chip = ''
     if mode:
@@ -39,7 +61,7 @@ def header(info=None, active='Today'):
         note = 'Strategies B and C stay on paper' if live else 'No real money is being bet'
         chip = f'<span class="chip{" live" if live else ""}" title="{esc(note)}"><span class=dot></span>{esc(words)}</span>'
     form = (f'<form method="post" action="/run" data-confirm="Uses AI credits. Start?"><input type="hidden" name="csrf" value="{esc(csrf)}">'
-            '<button class="btn-primary" type="submit">Run now</button></form>') if csrf else ''
+            '<button class="btn-primary" type="submit">Run picker</button></form>') if csrf else ''
     return ('<a class=skip href="#main">Skip to content</a><header class=bar><div class=wrap><a class=brand href="/"><svg class=mark viewBox="-15 -15 30 30" aria-hidden=true>' + BALL
             + '</svg>Parlaybot</a><nav class=tabs aria-label="Sections">' + links + f'</nav><div class=status>{chip}{form}</div></div></header>')
 

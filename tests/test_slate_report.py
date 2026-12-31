@@ -38,5 +38,5 @@ def test_each_slate_gets_its_own_timer_report_and_escaped_dashboard(tmp_path, mo
     from dataclasses import replace
     dashboard_cfg = replace(cfg,base_dir=tmp_path)
     page = render(gather(dashboard_cfg,db.conn))
-    assert 'Latest slate report' in page and '&lt;script&gt;alert(1)&lt;/script&gt;' in page
+    assert 'Last picker report' in page and '&lt;script&gt;alert(1)&lt;/script&gt;' in page
     assert '<script>alert(1)</script>' not in page

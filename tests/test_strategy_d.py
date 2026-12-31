@@ -116,7 +116,7 @@ def test_strategy_results_settled_roi_and_brier_are_informational(db,cfg):
     data=gather_performance(db.conn,"paper")
     row=next(x for x in data["strategy_results"] if x["strategy"]=="D")
     assert row["settled"]==1 and row["roi"]==pytest.approx(.2) and row["brier"]==pytest.approx(.04)
-    assert "Strategy results (information only)" in render_performance(data)
+    assert "Results by strategy" in render_performance(data)
 
 
 def test_fresh_polymarket_reschedule_overrides_old_tip():

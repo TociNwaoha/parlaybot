@@ -161,6 +161,18 @@ details.why{border-top:1px solid var(--line)}details.why summary{padding:12px 18
 .reason{font-size:13px;color:var(--warn);margin-top:4px}
 .empty{padding:32px 18px;text-align:center;color:var(--ink-3)}.game.empty{text-align:left}
 
+/* Plain-words parts: what is on, strategies, agents */
+.intro{font-size:17px;max-width:68ch}.legacy h1+.seg{margin-top:-6px}
+.now-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+.now-item{background:var(--surface);border-radius:var(--r);padding:15px 18px}.now-item b{font-weight:600}.now-item p{margin:5px 0 0;font-size:14px;color:var(--ink-2)}
+.state{display:flex;align-items:center;gap:8px;font:600 21px/1.2 var(--f-display);margin-top:3px}.state i{width:9px;height:9px;border-radius:50%;background:var(--ink-3);flex:none}
+.good .state i,.state.good i{background:var(--good)}.bad .state i,.state.bad i{background:var(--bad)}
+.picked{font-size:14px;color:var(--ink-2);padding:0 18px 12px;margin-top:-8px}
+.strat-card,.agents>.card{max-width:860px}.strat-card h3,.agents h3{margin:0;font-size:24px}.strat-card p,.agents p{margin:8px 0 0}.strat-card .state{font-size:18px}.wrong{color:var(--warn)!important}
+.agents{list-style:none;margin:20px 0 0;padding:0;counter-reset:agent}.agents>.card{counter-increment:agent}.agents h3::before{content:counter(agent) ". ";color:var(--sport)}
+details.more{margin-top:10px}details.more>summary{color:var(--ink-2);font-weight:600;font-size:14px;padding:6px 0}.more pre{background:var(--surface-2);padding:14px 16px;margin:8px 0 0}.more ul{color:var(--ink-2);margin:6px 0}
+.hitrow{grid-template-columns:minmax(0,1fr) auto}.hits i.u{background:none;box-shadow:inset 0 0 0 1px var(--line)}a.price{color:var(--ink)}a.price:hover{text-decoration:none}a.price:hover b{color:var(--info)}a.price .ln{display:block}
+
 /* Lines */
 .ln-top{display:flex;justify-content:space-between;align-items:end;gap:16px;flex-wrap:wrap}.ln-top h1{margin:0}
 .find{width:min(260px,100%);min-height:44px}

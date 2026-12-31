@@ -55,6 +55,8 @@ first number would have given the wrong answer.
 
 ## How a pick flows through the system
 
+This is the parlay pipeline as built. It is stopped at the moment; see [Status](#status).
+
 ```mermaid
 flowchart TD
     PM[Polymarket US<br/>games, props, prices] --> F
@@ -110,7 +112,9 @@ systemd. CI does not deploy anything.
 
 ## Status
 
-- **Working:** filters, picker, council, pricing, tracking, dashboard, and recorders for NBA, NFL and soccer prices and live NBA scores. Only the NBA has picks.
+- **Working:** price recorders for NBA, NFL and soccer, live NBA scores, settlement and tracking, the prop board and the dashboard.
+- **Stopped:** the parlay picker and council. They need player stats from ESPN, which refuses requests from the server.
+  Before that, the models mostly copied the market's price as their own estimate, so the price gate had nothing to approve.
 - **On paper now:** [Light purple v1](docs/research/light-purple-v1.md), which uses Polymarket lines and Sleeper's free injury list.
   It broke even on past prices (0.0 cents after fees, 95% range -4.2 to +3.8), so it is an unproven experiment.
 - **Built but off:** live trading, manual betting, the purple paper test.

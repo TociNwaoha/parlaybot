@@ -5,6 +5,15 @@ reconstructed from file dates, dated backup folders and the strategy spec, so th
 and not a complete history.
 
 ## 2026-12-31
+- The prop board fills from the recorded Polymarket prices, with each player's last 10, last 15 and season hit counts on
+  that exact line from settled Polymarket results. It had been empty since December 2 because only the parlay picker filled
+  it, and the picker needs ESPN. It is a lookup: the hit-count rule failed its own test, and the page says so.
+- Every parlay shows when it was picked, and the Parlays page is grouped by day. Parlays that were never bet say
+  "Not bet" with what would have happened, instead of "Won · live".
+- The home page starts with what is running, what is stopped and why. The picker button is hidden while ESPN refuses the server.
+- Opening a single run is fast again: it matched two large tables row by row and timed out on the live data.
+- The menu went from ten pages to seven, each with a sentence on what it is for. Strategies and AI agents are explained in
+  plain words with their real state. Ideas that never worked are folded away by one list, `RETIRED` in `dashboard_shell.py`.
 - The dashboard login can be switched off (`DASHBOARD_LOGIN=off`) when it listens on localhost only. It refuses to start
   that way on any other address, and answers only requests addressed to localhost.
 
