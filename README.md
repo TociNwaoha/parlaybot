@@ -12,7 +12,11 @@ trading is switched off. The point of the project is a system that can tell a re
 
 ![Dashboard home page with sample data](docs/images/dashboard-home.png)
 
-_The dashboard, shown with made-up players and prices._
+_The home page, shown with sample data: the players, prices and counts are made up._
+
+![Prop board with sample data](docs/images/dashboard-props.png)
+
+_The prop board, shown with sample data. It is a lookup, not a list of picks._
 
 ## What is in it
 
