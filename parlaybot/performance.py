@@ -10,10 +10,12 @@ from datetime import datetime, timezone, timedelta
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
+from .dashboard_shell import RETIRED
 from .pm_client import PolymarketUS, amount
 from .dashboard_legs import LegSources, enrich_legs, leg_result, final_score
 
 ET = ZoneInfo("America/New_York")
+FEW = 30        # below this many results a percentage says very little
 
 
 def _number(value):
@@ -230,7 +232,7 @@ def _compare(label, n, actual, market):
     mark = "" if market is None else f'<u style="left:{min(max(market, 0), 1):.1%}"></u>'
     said = "—" if market is None else f"{market:.1%}"
     return (f"<div class=cmp><b>{html.escape(str(label))}</b><div class=bars aria-hidden=true><i style='width:{min(max(actual, 0), 1):.1%}'></i>{mark}</div>"
-            f"<span class=num>hit {actual:.1%} · market {said} · n={n}</span></div>")
+            f"<span class=num>hit {f'{actual:.1%} of {n}' if n >= FEW else f'{round(actual * n)} of {n}'} · price said {said}</span></div>")
 
 
 def render_performance(d, balance=None, scores=None, now=None):
@@ -238,13 +240,13 @@ def render_performance(d, balance=None, scores=None, now=None):
     money = lambda v: ("−" if v < 0 else "") + f"${abs(v):,.2f}"
     percent = lambda v: "—" if v is None else f"{v:+.1%}"
     mode = d["mode"]
-    tiles = [(money(d["pnl"]), "Realized P&L"), (percent(d["roi"]), "ROI · P&L / total staked"),
-             (f"{d['wins']}-{d['losses']}", "Record W-L"),
-             ("—" if d["win_rate"] is None else f"{d['win_rate']:.1%}", "Win rate"),
-             (str(len(d["open"])), "Open bets"), (money(d["staked"]), "Total staked · settled + open"),
-             (str(len(d["settled"])), "Settled bets"), (money(d["at_risk"]), "Money at risk"),
+    tiles = [(money(d["pnl"]), "Profit or loss"), (percent(d["roi"]), "Return on money bet"),
+             (f"{d['wins']}-{d['losses']}", "Won and lost"),
+             ("—" if d["win_rate"] is None else f"{d['win_rate']:.1%}" if d["wins"] + d["losses"] >= FEW else f"{d['wins']} of {d['wins'] + d['losses']}", "Win rate"),
+             (str(len(d["open"])), "Open bets"), (money(d["staked"]), "Total bet"),
+             (str(len(d["settled"])), "Finished bets"), (money(d["at_risk"]), "In open bets now"),
              ("—" if d["average_price"] is None else f"{d['average_price']:.3f}", "Average price paid"),
-             ("—" if d["implied_payout"] is None else f"{d['implied_payout']:.2f}x", "Implied payout from average price"),
+             ("—" if d["implied_payout"] is None else f"{d['implied_payout']:.2f}x", "Average payout when one hits"),
              (str(d["longest_loss"]), "Longest losing streak")]
     if mode == "live":
         tiles.append(("balance unavailable" if balance is None else money(balance), "Polymarket account balance"))
@@ -252,14 +254,14 @@ def render_performance(d, balance=None, scores=None, now=None):
         keep = {"mode": mode, "variant": d.get("variant"), "strategy": d.get("strategy"), "version": d.get("version"), "range": d.get("range", "all"), **changes}
         query = urlencode({key: value for key, value in keep.items() if value is not None})
         return f"<a href='/performance?{e(query)}'" + (" aria-current='page'" if on else "") + f">{e(label)}</a>"
-    choices = lambda key, options, name: (f"<nav class=seg aria-label='{name}'>" + "".join(link(label, d.get(key) == value, **{key: value}) for value, label in options) + "</nav>")
+    choices = lambda key, options, name: (f"<nav class=seg aria-label='{name}'>" + "".join(link(label, d.get(key) == value, **{key: value}) for value, label in options if value not in RETIRED or d.get(key) == value) + "</nav>")
     out = ["<div class=segs>", choices("mode", [("live", "Live"), ("paper", "Paper")], "Mode"),
            choices("strategy", [(None, "All strategies"), ("A", "Strategy A"), ("B", "Strategy B"), ("C", "Strategy C")], "Strategy"),
            choices("variant", [(None, "All pickers"), ("single", "Single picker"), ("council", "Council")], "Picker"), "</div>",
            f"<p class=dim>Spec version: {e(d.get('version') or 'all')}</p>" if d.get("version") is not None else "", "<div class=tiles>"]
     out.extend(f"<div class=tile><b>{e(value)}</b><span>{e(label)}</span></div>" for value,label in tiles)
-    out.append("</div><div class=card>Realized P&amp;L " + e(money(d['pnl'])) + " · Watchlist hypothetical P&amp;L " + e(money(d['watchlist_pnl'])) + " (" + e(len(d['watchlist'])) + " tracked; not traded)</div>")
-    out.append("<div class=sec-h><h2>Cumulative P&amp;L</h2>" + choices("range", [("7d", "7 days"), ("30d", "30 days"), ("all", "All")], "Time range") + "</div>")
+    out.append("</div><div class=card>The watchlist was tracked but never bet. It would have made " + e(money(d['watchlist_pnl'])) + " (" + e(len(d['watchlist'])) + " parlays).</div>")
+    out.append("<div class=sec-h><h2>Profit over time</h2>" + choices("range", [("7d", "7 days"), ("30d", "30 days"), ("all", "All")], "Time range") + "</div>")
     now=now or datetime.now(timezone.utc)
     span=d.get('range','all');cutoff=now-timedelta(days=7 if span=='7d' else 30) if span in ('7d','30d') else None
     points=[point for point in d.get('equity',[]) if cutoff is None or _time(point['at'])>=cutoff]
@@ -270,7 +272,8 @@ def render_performance(d, balance=None, scores=None, now=None):
         if not manual:out.append("<p>No manual bets yet.</p>")
         for bet in manual:
             out.append(f"<div class=card>#{int(bet['id'])} · {e(str(bet.get('outcome') or bet.get('status')))} · stake ${float(bet.get('cost_usd') or bet['stake']):.2f} · P&amp;L {e(money(bet['pnl_usd']) if bet.get('pnl_usd') is not None else '—')}</div>")
-    out.append("<h2>Daily P&amp;L</h2>" + _daily_chart(d["daily"]))
+    out.append("<h2>Profit by day</h2>" + _daily_chart(d["daily"]))
+    out.append("<details class=fold data-key=detail><summary>More detail: prop grades, strategies and breakdowns</summary><div>")
     out.append(f"<h2>Expected vs actual</h2><div class=card>Expected profit {e(money(d['expected_profit']))} · "
                f"Actual realized P&amp;L {e(money(d['pnl']))} <span class=dim>(settled bets)</span></div>")
     if d.get("tracked_rejected"):
@@ -278,19 +281,19 @@ def render_performance(d, balance=None, scores=None, now=None):
         won = sum(r["outcome"] == "WON" for r in tracked)
         out.append(f"<h2>Tracked rejected picks</h2><div class=card>{len(tracked)} settled · {won} won · "
                    f"{len(tracked)-won} lost. These were not traded and are excluded from P&amp;L.</div>")
-    out.append("<h2>Tier calibration vs market</h2>")
+    out.append("<h2>Prop grades against the market price</h2><p>These count props inside parlays only. Some results from before Dec 29 are still marked wrong because of a date mistake: 491 of 4,064 saved props show a hit as a miss or the other way round. They have not been corrected yet.</p>")
     out.append('<p class=dim>The bar is how often it hit. The white mark is what the market price implied.</p>')
     out.extend(_compare(row['tier'].capitalize(), row['n'], row['hit_rate'], row['market']) for row in d['tier_calibration'])
     if not d['tier_calibration']:out.append('<p>No settled data yet.</p>')
     blocks=d.get('top2_block_calibration')
     if blocks is not None:
         out.append(f"<div class=card>Top-two stat blocks settled: {blocks['n']} · would have hit: {blocks['hits']}</div>")
-    out.append("<h2>Strategy results (information only)</h2>")
+    out.append("<h2>Results by strategy</h2>")
     for row in d.get("strategy_results",[]):
         roi="—" if row["roi"] is None else f"{row['roi']:.1%}"
         brier="—" if row["brier"] is None else f"{row['brier']:.3f}"
         out.append(f"<div class=card>Strategy {e(row['strategy'])} · settled {row['settled']} · ROI {e(roi)} · Brier {e(brier)}</div>")
-    out.append("<h2>Strategy calibration vs market</h2>")
+    out.append("<h2>Strategies against the market price</h2>")
     out.extend(_compare(f"{row['strategy']} · {row['variant'] or 'single'}", row['n'], row['hit_rate'], row['market']) for row in d['strategy_calibration'])
     if not d['strategy_calibration']:out.append('<p>No settled data yet.</p>')
     out.append("<h2>Breakdowns</h2>")
@@ -307,7 +310,8 @@ def render_performance(d, balance=None, scores=None, now=None):
             out.append('<div class=card>'+e(text)+'</div>')
     if not d['settled']:
         out.append('<p>No settled '+e(mode)+' bets yet.</p>')
-    out.append("<h2>Ledger</h2><div class=scroll><table style='min-width:760px'>"
+    out.append("</div></details>")
+    out.append("<h2>Every bet</h2><div class=scroll><table style='min-width:760px'>"
                "<thead><tr><th>Date (ET)</th><th>Legs</th><th>Stake</th><th>Price</th><th>Payout</th><th>P&amp;L</th><th>Outcome</th><th>Run</th></tr></thead><tbody>")
     for p in d["open"] + list(reversed(d["settled"])):
         opened = p["status"] in ("FILLED", "UNKNOWN")

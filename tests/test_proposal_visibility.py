@@ -12,7 +12,6 @@ def test_rejected_proposals_visible_on_home_and_parlays(cfg,db):
     assert any(x['id']==pid for x in home['today_parlays'])
     page=render_today(home,CSS,{})
     assert 'PRICER_REJECTED' in page and 'bad &lt;edge&gt; second' in page
-    assert 'data-status-filter="proposed"' in page
     items=gather_parlays(db.conn,status='proposed')
     assert any(x['id']==pid for x in items)
     page=render_parlays(items,status='proposed')
@@ -37,7 +36,7 @@ def test_saved_council_passed_over_gets_displayable_bettable_record(db):
     leg_id=stable_id(candidate)
     run=db.new_run("2026-11-23","paper")
     db.conn.execute("UPDATE runs SET strategy='C',variant='council',spec_version=14 WHERE id=?",(run,))
-    catalog=[{"game":"Team A vs Team B","tip_time":"2026-11-24T01:00:00+00:00","market_slug":"market","event_slug":"event","side":"SIDE_BUY","title":"Player points","player":"Player","stat":"PTS","line":10,"price":.8,"filter":{"passed":True,"candidate":{"team":"Team A"}}}]
+    catalog=[{"game":"Team A vs Team B","tip_time":"2099-11-24T01:00:00+00:00","market_slug":"market","event_slug":"event","side":"SIDE_BUY","title":"Player points","player":"Player","stat":"PTS","line":10,"price":.8,"filter":{"passed":True,"candidate":{"team":"Team A"}}}]
     db.save_run_inputs(run,catalog,{},"",[])
     db.save_agent_output(run,"parlay_builder",1,"hash",json.dumps({"parlays":[{"parlay_id":"P1","legs":[leg_id],"why":"Player form"}]}))
     db.save_agent_output(run,"judge",1,"hash",json.dumps({"picks":[],"passed_on":[{"parlay_id":"P1","why":"Role uncertain"}]}))

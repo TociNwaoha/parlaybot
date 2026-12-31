@@ -121,7 +121,7 @@ def test_watchlist_settlement_is_hypothetical_and_not_a_trade(cfg,db):
     assert db.get(p)['hypo_pnl_usd']==1.2 and db.get(p)['pnl_usd'] is None
     performance=gather_performance(db.conn,'paper',variant='single')
     assert performance['watchlist_pnl']==1.2 and performance['pnl']==0
-    assert 'Watchlist hypothetical' in render_performance(performance)
+    assert 'tracked but never bet' in render_performance(performance)
 
 
 def test_paper_council_must_not_become_live(cfg,db):

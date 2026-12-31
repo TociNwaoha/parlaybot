@@ -72,6 +72,6 @@ def test_performance_route_auth_and_paper_does_not_call_balance(server, monkeypa
         _get(server + "/performance")
     assert exc.value.code == 401
     page = _get(server + "/performance?mode=paper", "admin", "correct-horse-battery").read().decode()
-    assert "Performance" in page and "Paper" in page and not calls
-    page = _get(server + "/performance?mode=test", "admin", "correct-horse-battery").read().decode()
+    assert ">Results</h1>" in page and "Paper" in page and not calls
+    page = _get(server + "/performance?mode=live", "admin", "correct-horse-battery").read().decode()
     assert "balance unavailable" in page and len(calls) == 1

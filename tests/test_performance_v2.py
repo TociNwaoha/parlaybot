@@ -16,7 +16,7 @@ def test_performance_equity_tooltips_ranges_and_breakdowns(cfg,db):
     assert any(x['label']=='PURPLE' and x['n']==1 and x['wins']==0 for x in d['breakdowns']['tier'])
     assert any(x['label']=='PTS' for x in d['breakdowns']['stat'])
     d['range']='7d';page=render_performance(d,now=datetime(2026,11,21,tzinfo=timezone.utc))
-    assert 'Record W-L' in page and '1-1' in page and 'Strategy / variant' in page and 'Leg count' in page
+    assert 'Won and lost' in page and '1-1' in page and 'Strategy / variant' in page and 'Leg count' in page
     assert 'Leg tier' in page and 'Stat type' in page and '<title>' in page
     assert '&lt;new&gt;' in page and '&lt;old&gt;' not in page.split('<svg',1)[1].split('</svg>',1)[0]
     assert 'range=7d' in page and 'range=30d' in page and 'range=all' in page

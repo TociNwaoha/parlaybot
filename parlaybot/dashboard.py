@@ -39,8 +39,8 @@ from .picker import _extract_json
 from .risk import et_day_start_utc
 from .settle import report
 from .dashboard_schedule import ScheduleCache, ScoreCache
-from .dashboard_shell import CSS, document
-from .dashboard_today import PAGE_SIZE, render_today, gather_parlays, render_parlays
+from .dashboard_shell import CSS, INTRO, document, subnav
+from .dashboard_today import PAGE_SIZE, render_today, gather_parlays, recent_parlays, render_parlays
 
 ET = ZoneInfo("America/New_York")
 
@@ -130,7 +130,8 @@ def render(d: dict) -> str:
 
 def _page(title, body, refresh=False, heading=True):
     """One inner page; `refresh` is True for "still loading, try again soon" or a number of seconds."""
-    top = f"<h1>{html.escape(title)}</h1>" if heading else ""
+    intro = f"<p class=intro>{html.escape(INTRO[title])}</p>" if title in INTRO else ""
+    top = f"<h1>{html.escape(title)}</h1>{subnav(title)}{intro}" if heading else ""
     return document(title, f"<main class=legacy>{top}{body}</main>", _HEADER.get(), title,
                     refresh=5 if refresh is True else int(refresh or 0))
 
@@ -145,7 +146,7 @@ def _json(value, default):
 def render_runs(conn):
     e = html.escape
     if conn is None:
-        return _page("Runs", "<p>No database yet.</p>")
+        return _page("Run history", "<p>No database yet.</p>")
     rows = conn.execute("SELECT r.*, COUNT(p.id) proposals, SUM(p.tg_message_id IS NOT NULL) sent "
                         "FROM runs r LEFT JOIN parlays p ON p.run_id=r.id GROUP BY r.id ORDER BY r.id DESC")
     out = []
@@ -170,12 +171,15 @@ def render_runs(conn):
             reason = conn.execute("SELECT SUM(z.reasoning_tokens) FROM llm_reasoning_usage z JOIN llm_usage u ON u.id=z.usage_id WHERE u.run_id=?",(r['id'],)).fetchone()[0]
             if reason is not None:
                 usage_label += f" · {reason:,} reasoning tokens"
-        out.append(f"<div class=card><a href='/run/{int(r['id'])}'>Run #{int(r['id'])}</a> · "
-                   f"Strategy {e(str(strategy or 'legacy'))} · {e(str(r['variant'] or 'single') if 'variant' in r.keys() else 'single')} · "
-                   f"{e(_et(r['created_at']))} ET · {e(str(r['notes'] or 'Games not recorded'))} · "
-                   f"{count} proposals · {int(r['sent'] or 0)} sent · {e(usage_label)}</div>")
+        picker = str(r['variant'] or 'single') if 'variant' in r.keys() else 'single'
+        out.append(f"<tr><td><a href='/run/{int(r['id'])}'>{e(_et(r['created_at']))}</a><br><span class=dim>Run #{int(r['id'])}</span></td>"
+                   f"<td>{e(str(strategy or 'Older version'))}</td><td>{'Council' if picker == 'council' else 'Single AI'}</td>"
+                   f"<td>{e(str(r['notes'] or 'Games not recorded'))}</td><td class=keep>{count} proposals<br><span class=dim>{int(r['sent'] or 0)} sent to Telegram</span></td>"
+                   f"<td class=dim>{e(usage_label)}</td></tr>")
+    out = ["<div class=scroll><table><thead><tr><th>When (ET)</th><th>Strategy</th><th>Picker</th><th>Games</th><th>Parlays</th><th>AI use</th></tr></thead><tbody>"
+           + "".join(out) + "</tbody></table></div>"] if out else ["<p>The picker has not run yet.</p>"]
     table = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='prop_availability'").fetchone()
-    out.append("<h2>Player prop availability</h2><p>First observed by the hourly logger; actual publication may have been earlier. Times are Eastern.</p>")
+    out.append("<details class=fold data-key=props><summary>When player props first appeared</summary><p>First observed by the hourly logger; actual publication may have been earlier. Times are Eastern.</p>")
     if table:
         observations = conn.execute("SELECT event_slug, game, tip_time, MIN(CASE WHEN prop_count > 0 THEN observed_at END) first_seen, "
                                     "MAX(observed_at) last_seen FROM prop_availability GROUP BY event_slug, tip_time ORDER BY tip_time DESC").fetchall()
@@ -197,13 +201,32 @@ def render_runs(conn):
             out.append("<p>No availability observations yet.</p>")
     else:
         out.append("<p>No availability observations yet.</p>")
-    return _page("Runs", "".join(out))
+    return _page("Run history", "".join(out) + "</details>")
 
 
-def render_leg_board(conn, today=None):
+def render_leg_board(conn, today=None, cfg=None, params=None):
+    """The prop board. With `cfg` it opens on tonight's props; the bot's own graded props follow, under their date."""
+    if cfg is None:
+        return _page("Prop board", graded_props(conn, today))
+    from .prop_board import gather_board, render_board
+    first = lambda key: (params or {}).get(key, [""])[0]
+    page = first("page")
+    out = "<div id=props data-live>" + render_board(gather_board(cfg), first("game"), first("stat"), first("price"),
+                                                    max(1, int(page)) if page.isdecimal() and len(page) < 5 else 1) + "</div>"
+    if conn is not None and conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='leg_board_snapshots'").fetchone():
+        saved = conn.execute("SELECT slate_date FROM leg_board_snapshots ORDER BY id DESC LIMIT 1").fetchone()
+        if saved:
+            day = datetime.fromisoformat(saved[0]).strftime("%b %-d, %Y")
+            out += (f"<details class=fold data-key=graded{' open' if saved[0] == datetime.now(ET).date().isoformat() else ''}><summary>The bot’s own graded props · {html.escape(day)}</summary>"
+                    "<div><p>The parlay picker grades props with ESPN stats before it builds a parlay. Purple is its strictest grade, then green, then yellow. "
+                    f"It last did this on {html.escape(day)}.</p>{graded_props(conn, saved[0])}</div></details>")
+    return _page("Prop board", out, refresh=300)
+
+
+def graded_props(conn, today=None):
     e = lambda value: html.escape(str(value if value is not None else "—"))
     if conn is None:
-        return _page("Prop board", "<p>No database yet.</p>")
+        return "<p>No database yet.</p>"
     today = today or datetime.now(ET).date().isoformat()
     exists = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='leg_board_snapshots'").fetchone()
     rows = conn.execute("SELECT details FROM leg_board_snapshots WHERE slate_date=? AND batch_id = "
@@ -217,8 +240,7 @@ def render_leg_board(conn, today=None):
         candidate, m = item.get('candidate') or {}, item.get('measurements') or {}
         entries.append(({'PURPLE':0,'GREEN':1,'YELLOW':2}[item['color']], candidate, m, item.get('color_reason') or ''))
     entries.sort(key=lambda x: (x[0], not (.70 <= (x[1].get('price') or 0) <= .88), -(x[2].get('cushion') or 0), str(x[1].get('player') or '')))
-    out = ["<p>Latest Strategy A evaluations for today. Red legs are hidden; yellow legs need a written reason.</p>",
-           "<div class=scroll><table><thead><tr><th>Color / reason</th><th>Game</th><th>Player</th><th>Team</th><th>Stat</th><th>Line</th><th>Price</th><th>L10</th><th>L15 / available</th><th>Median</th><th>Cushion</th><th>Minutes</th><th>Position</th><th>CV</th><th>Top two stats</th></tr></thead><tbody>"]
+    out = ["<div class=scroll><table><thead><tr><th>Color / reason</th><th>Game</th><th>Player</th><th>Team</th><th>Stat</th><th>Line</th><th>Price</th><th>L10</th><th>L15 / available</th><th>Median</th><th>Cushion</th><th>Minutes</th><th>Position</th><th>CV</th><th>Top two stats</th></tr></thead><tbody>"]
     for tier, c, m, reason in entries:
         cushion = m.get('cushion')
         cushion = f"{cushion:.1%}" if isinstance(cushion, (int,float)) else None
@@ -228,14 +250,11 @@ def render_leg_board(conn, today=None):
         out.append('<tr><td><span class="badge '+badge+'"><span class="tier-dot" style="background:'+color+'"></span>'+e(vals[0])+'</span>'+(' '+e(vals[1]) if vals[1] else '')+'</td>' + ''.join('<td class=keep>' + e(v) + '</td>' for v in vals[2:]) + '</tr>')
     out.append('</tbody></table></div>')
     if not entries:
-        out.append('<p>No green or yellow legs recorded for today.</p>')
-    out.append("<h2>Role-player unders</h2>")
+        out.append('<p>No green or yellow legs recorded that day.</p>')
     has_filters=conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='strategy_leg_filters'").fetchone()
     under=conn.execute("SELECT details FROM strategy_leg_filters WHERE strategy='D' AND run_id=(SELECT MAX(f.run_id) FROM strategy_leg_filters f JOIN runs r ON r.id=f.run_id WHERE f.strategy='D' AND r.slate_date=?) ORDER BY id",(today,)).fetchall() if has_filters else []
-    if not under:
-        out.append("<p>No Strategy D under-filter results recorded for today.</p>")
-    else:
-        out.append("<div class=scroll><table><thead><tr><th>Player</th><th>Under L10/L15</th><th>L10 max</th><th>Line</th><th>Price</th><th>Minutes median</th><th>Result</th></tr></thead><tbody>")
+    if under:
+        out.append("<h2>Role-player unders</h2><div class=scroll><table><thead><tr><th>Player</th><th>Under L10/L15</th><th>L10 max</th><th>Line</th><th>Price</th><th>Minutes median</th><th>Result</th></tr></thead><tbody>")
         for row in under:
             report=_json(row["details"],{});c=report.get("candidate") or {};m=report.get("measurements") or {}
             failures=", ".join(k for k,v in (report.get("checks") or {}).items() if not v)
@@ -243,22 +262,12 @@ def render_leg_board(conn, today=None):
                   m.get("l10_max"),m.get("line"),m.get("price"),m.get("minutes_median"),"PASS" if report.get("passed") else failures)
             out.append("<tr>"+"".join("<td>"+e(v)+"</td>" for v in vals)+"</tr>")
         out.append("</tbody></table></div>")
-    return _page("Prop board", ''.join(out))
+    return ''.join(out)
 
 
-def render_agents(base):
-    import hashlib
-    from pathlib import Path
-    out=[]
-    for name in ('PLAYBOOK','stats_scout','lineup_scout','matchup_scout','offense_scout','parlay_builder','skeptic','judge'):
-        try:
-            content=(Path(base)/'agents'/(name+'.md')).read_bytes()
-            body=content.decode('utf-8')
-            digest=hashlib.sha256(content).hexdigest()
-            out.append('<details class=fold data-key="'+html.escape(name)+'"><summary>'+html.escape(name.replace('_',' ').capitalize())+'</summary><p>SHA-256 '+digest+'</p><pre>'+html.escape(body)+'</pre></details>')
-        except (OSError,UnicodeDecodeError):
-            out.append('<h2>'+html.escape(name)+'</h2><p>Unavailable</p>')
-    return _page('Agents',''.join(out))
+def render_agents(base, conn=None):
+    from .dashboard_explain import agents_body
+    return _page('AI agents', agents_body(base, conn))
 
 
 def render_run(conn, run_id):
@@ -279,10 +288,12 @@ def render_run(conn, run_id):
     out = [f"<p>{e(_et(run['created_at']))} ET · {e(run['mode'])} · {e(run['notes'])}</p>"]
     evaluated = {}
     if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='evaluated_legs'").fetchone():
-        evaluated = {(row['market_slug'],row['side']):dict(row) for row in conn.execute(
-            "SELECT e.market_slug,e.side,e.actual,e.margin FROM evaluated_legs e "
-            "WHERE e.settled_at IS NOT NULL AND EXISTS (SELECT 1 FROM strategy_leg_filters f "
-            "WHERE f.run_id=? AND f.event_slug=e.event_slug AND f.market_slug=e.market_slug AND f.side=e.side) ORDER BY e.id",(run_id,))}
+        graded = {tuple(row) for row in conn.execute("SELECT event_slug,market_slug,side FROM strategy_leg_filters WHERE run_id=?",(run_id,))} if conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='strategy_leg_filters'").fetchone() else set()
+        # One pass over each table: matching them inside the query took minutes on the live data.
+        for row in conn.execute("SELECT event_slug,market_slug,side,actual,margin FROM evaluated_legs WHERE settled_at IS NOT NULL ORDER BY id") if graded else ():
+            if tuple(row)[:3] in graded:
+                evaluated[row['market_slug'],row['side']] = dict(row)
     has_filters = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='strategy_leg_filters'").fetchone()
     if has_filters:
         filters = conn.execute("SELECT * FROM strategy_leg_filters WHERE run_id=? ORDER BY id", (run_id,)).fetchall()
@@ -430,6 +441,7 @@ def make_handler(cfg: Config, user: str, password: str | None):
     schedule = ScheduleCache(cache_path=cfg.base_dir / "data" / "dashboard-schedule-cache.json")
     scores = ScoreCache()
     csrf = secrets.token_urlsafe(32)
+    espn = {"blocked": None}        # None until the home page has loaded a schedule; a run without ESPN crashes
     from .manual_betting import ManualBets
     from .pm_client import PolymarketUS
     from .telegram import Telegram
@@ -486,7 +498,7 @@ def make_handler(cfg: Config, user: str, password: str | None):
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
-            _HEADER.set({"mode": "LIVE" if cfg.live_trading else "PAPER", "stake": cfg.stake_usd, "csrf": csrf})
+            _HEADER.set({"mode": "LIVE" if cfg.live_trading else "PAPER", "stake": cfg.stake_usd, "csrf": csrf if espn["blocked"] is False else None})
             request_url = urlsplit(self.path)
             path = request_url.path
             run_match = re.fullmatch(r"/run/([0-9]+)", path)
@@ -518,21 +530,22 @@ def make_handler(cfg: Config, user: str, password: str | None):
                     body=_page('Parlays',render_parlays(picks,strategy,variant,status,score_data,total,page),refresh=any(day not in score_data for day in score_days))
                 elif path == "/purple-test":
                     from .dashboard_purple import render_purple_test
-                    body = _page("Purple test", render_purple_test(conn))
+                    body = _page("Purple", render_purple_test(conn))
                 elif path == "/runs":
                     body = render_runs(conn)
                 elif path == "/agents":
-                    body = render_agents(cfg.base_dir)
+                    body = render_agents(cfg.base_dir, conn)
                 elif path == "/leg-board":
-                    body = render_leg_board(conn)
+                    body = render_leg_board(conn, cfg=cfg, params=parse_qs(request_url.query))
                 elif path == "/strategies":
-                    from dataclasses import asdict
-                    body = _page("Strategies", "".join(f"<details class=fold data-key={html.escape(s.code)} open><summary>Strategy {html.escape(s.code)} · {html.escape(s.mode)}</summary><pre>{html.escape(json.dumps(asdict(s), indent=2))}</pre></details>" for s in strategies(cfg.live_trading)))
+                    from .dashboard_explain import strategies_body
+                    body = _page("Strategies", strategies_body(strategies(cfg.live_trading), conn, cfg))
                 elif run_match:
                     body = render_run(conn, int(run_match.group(1)))
                 elif path == "/performance":
-                    requested = parse_qs(request_url.query).get("mode", ["live"])[0]
-                    mode = requested if requested in ("live", "paper") else "live"
+                    usual = "live" if cfg.live_trading else "paper"
+                    requested = parse_qs(request_url.query).get("mode", [usual])[0]
+                    mode = requested if requested in ("live", "paper") else usual
                     params = parse_qs(request_url.query)
                     strat = params.get("strategy", [""])[0]
                     strat = strat if strat in ("A", "B", "C") else None
@@ -545,16 +558,24 @@ def make_handler(cfg: Config, user: str, password: str | None):
                     performance['range']=span
                     balance = balances.get(cfg) if mode == "live" else None
                     score_days=_score_dates(performance['settled']);score_data=scores.get(score_days)
-                    body = _page("Performance", render_performance(performance, balance, score_data),refresh=any(day not in score_data for day in score_days))
+                    body = _page("Results", render_performance(performance, balance, score_data),refresh=any(day not in score_data for day in score_days))
                 else:
                     d = gather(cfg, conn)
                     if path == "/":
                         from .dashboard_home import gather_home
+                        from .dashboard_explain import gather_status
+                        from .prop_board import gather_board
                         d['home'] = gather_home(cfg)
+                        d['today_parlays'] = recent_parlays(conn, d.get('today_parlays', []))
+                        d['props'] = gather_board(cfg)
                         d['schedule'] = schedule.get(gateway=cfg.pm_gateway_base)
                         days=__import__('parlaybot.dashboard_schedule',fromlist=['dates']).dates()
                         selected=parse_qs(request_url.query).get('date',[days[0]])[0]
                         d['selected_date']=selected if selected in days else days[0]
+                        errors = [str(item.get('error')) for item in d['schedule'].values()]
+                        espn["blocked"] = True if any('HTTP 403' in error for error in errors) else None if any(error.startswith('Loading') for error in errors) else False
+                        _HEADER.set({**_HEADER.get(), "csrf": csrf if espn["blocked"] is False else None})
+                        d['status'] = gather_status(cfg, conn, blocked=espn["blocked"])
                         d['run_started']='started' in parse_qs(request_url.query)
                         d['scores']=scores.get(_score_dates(d.get('today_parlays',[])))
             except sqlite3.Error as ex:
@@ -635,6 +656,8 @@ def make_handler(cfg: Config, user: str, password: str | None):
                         return self._send_bet_page(pid,result=result.get('result'))
                 except Exception as exc:
                     return self._send_bet_page(pid,error=words(exc))
+            if espn["blocked"]:
+                return self._send(409, 'The picker cannot run while ESPN is blocking this server.', 'text/plain')
             try:
                 subprocess.run(['systemctl','start','--no-block','parlaybot-slate.service'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             except (OSError,subprocess.CalledProcessError):

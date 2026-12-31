@@ -20,7 +20,7 @@ fake Polymarket client that records every write call, so tests can check that no
 | Player history | `test_player_history.py` |
 | Research studies | `test_hit_count_rules.py`, `test_swing_rules.py`, `test_research_scripts.py` |
 | Settlement and results | `test_settlement_dates.py`, `test_performance.py`, `test_performance_v2.py`, `test_slate_report.py` |
-| Dashboard and history | `test_dashboard.py`, `test_dashboard_home.py`, `test_dashboard_fixes.py`, `test_dashboard_redesign.py`, `test_lines_sports.py`, `test_history_speed.py`, `test_parlays_page.py`, `test_proposal_visibility.py`, `test_run_history_rules.py`, `test_filters_dry_run.py` |
+| Dashboard and history | `test_dashboard.py`, `test_dashboard_home.py`, `test_dashboard_explain.py`, `test_dashboard_fixes.py`, `test_dashboard_redesign.py`, `test_lines_sports.py`, `test_history_speed.py`, `test_parlays_page.py`, `test_proposal_visibility.py`, `test_run_history_rules.py`, `test_filters_dry_run.py` |
 
 ## What they do not cover
 
