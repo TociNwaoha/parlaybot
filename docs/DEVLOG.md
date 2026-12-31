@@ -5,6 +5,8 @@ reconstructed from file dates, dated backup folders and the strategy spec, so th
 and not a complete history.
 
 ## 2026-12-31
+- Added `player_history.py`: a player's last 20 games and season averages from settled Polymarket lines. Results are
+  ranges, because the lines are yes or no questions, and cover this season only. No page uses it yet.
 - The prop board fills from the recorded Polymarket prices, with each player's last 10, last 15 and season hit counts on
   that exact line from settled Polymarket results. It had been empty since December 2 because only the parlay picker filled
   it, and the picker needs ESPN. It is a lookup: the hit-count rule failed its own test, and the page says so.

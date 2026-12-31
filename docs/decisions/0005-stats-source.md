@@ -11,3 +11,6 @@ lines, so a replacement based on its data was studied.
 **Consequence.** Polymarket data alone [cannot run the purple rules](../research/polymarket-only-study.md),
 because it has no minutes, positions or injury reports. `stats_feed.py` stays in the repository but is unused, and the purple test cannot
 start until its data source is replaced.
+
+**Update, December 31, 2026.** Asked again for player pages, the owner chose to stay with free Polymarket data.
+`player_history.py` therefore gives this season only, as ranges, with no minutes and no earlier seasons.

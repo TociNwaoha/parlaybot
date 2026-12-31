@@ -17,6 +17,7 @@ fake Polymarket client that records every write call, so tests can check that no
 | Strategy rules | `test_strategy_phase1.py`, `test_strategy_v12.py`, `test_strategy_v13.py`, `test_strategy_v14.py`, `test_strategy_d.py` |
 | Model calls and budgets | `test_llm_and_setup.py`, `test_council_slimming.py`, `test_guard_reasoning.py`, `test_budget_fix.py`, `test_llm_usage_accounting.py` |
 | Recorders | `test_lines.py`, `test_sports_lines.py`, `test_scores.py`, `test_propwatch.py`, `test_purple_test.py`, `test_light_purple.py`, `test_light_purple_watchdog.py` |
+| Player history | `test_player_history.py` |
 | Research studies | `test_hit_count_rules.py`, `test_swing_rules.py`, `test_research_scripts.py` |
 | Settlement and results | `test_settlement_dates.py`, `test_performance.py`, `test_performance_v2.py`, `test_slate_report.py` |
 | Dashboard and history | `test_dashboard.py`, `test_dashboard_home.py`, `test_dashboard_explain.py`, `test_dashboard_fixes.py`, `test_dashboard_redesign.py`, `test_lines_sports.py`, `test_history_speed.py`, `test_parlays_page.py`, `test_proposal_visibility.py`, `test_run_history_rules.py`, `test_filters_dry_run.py` |
