@@ -5,6 +5,8 @@ reconstructed from file dates, dated backup folders and the strategy spec, so th
 and not a complete history.
 
 ## 2026-12-31
+- Added `player_history.py`: a player's last 20 games and season averages from settled Polymarket lines. Results are
+  ranges, because the lines are yes or no questions, and cover this season only. No page uses it yet.
 - The dashboard login can be switched off (`DASHBOARD_LOGIN=off`) when it listens on localhost only. It refuses to start
   that way on any other address, and answers only requests addressed to localhost.
 
