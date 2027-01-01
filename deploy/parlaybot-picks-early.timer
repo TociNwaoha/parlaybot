@@ -1,0 +1,10 @@
+[Unit]
+Description=Pick practice parlays for games before 6 PM Eastern
+
+[Timer]
+OnCalendar=*-*-* 11:30:00 America/New_York
+AccuracySec=5s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

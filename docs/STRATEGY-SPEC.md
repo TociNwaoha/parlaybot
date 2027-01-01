@@ -1,9 +1,39 @@
-# Parlaybot Strategy Spec v1.4
+# Parlaybot Strategy Spec v1.5
 
-Owner: Toci · Written: 2026-11-18 · Updated: 2026-11-20 (v1.4: premium tier, stat-matches-job, consistency, A at 1.5x with stars + 30-min starters, lineup scout, no invented players, error logging. Canonical copy: ~/Development/parlaybot-handoff → VPS docs/) · Status: Phase 1 built
+Owner: Toci · Written: 2026-11-18 · Updated: 2026-12-31 (v1.5: strategies A, B and C are picked by plain code, see the
+next section; v1.4 on 2026-11-20: premium tier, stat-matches-job, consistency, A at 1.5x with stars + 30-min starters,
+lineup scout, no invented players, error logging) · Status: A, B and C run on paper through `pick_engine.py`
 
 This is the source of truth for how parlaybot picks bets. Codex builds from it. When a rule
 changes, change it here first, bump the version at the top, then build.
+
+---
+
+## v1.5: how A, B and C pick now
+
+The legs, prices and combinations below come from v1.4. What changed is who chooses, and what the rules are measured on.
+Where this section and a later one differ, this one is what runs. Parlays made this way are stamped version 15.
+
+| v1.4 | v1.5 | Why |
+|---|---|---|
+| A model proposes parlays, a council judges them (Section 5) | Code tries every allowed combination and keeps the best value | The models copied the market's price, so nothing could pass |
+| Game logs from ESPN | Settled Polymarket lines, as ranges ("15 to 19 points"), this season only | ESPN refuses the server, and Toci chose to stay free |
+| Last-10 median | The usual number: an average fitted to those ranges, newer games counting more | Exact results are not known |
+| At least 8 of the last 10, 11 of the last 15 | The same shares (80% and 73%) of the games whose result is known, at least 8 of 10 known | Some games had no line close enough to tell |
+| Median minutes, 30-minute starters | Had settled lines in 4 of the team's last 5 games; starter = one of the team's top five by points, rebounds and assists | No minutes in the free data |
+| Position from ESPN | Position from the saved Sleeper list | Same reason |
+| Questionable players allowed with a reason | Anyone with an injury status is skipped | No one is there to judge the reason |
+| Returning teammate turns a leg yellow (5d) | The leg is skipped when a teammate with the same top-two stat missed a team game in the last five days and has lines again | Nothing chooses among yellow legs |
+| Moneyline left out of A in a close game | The same, at a spread of 4 or less | |
+| Stacking one player's PRA on their other stats in C | Not done; other pairs of one player are | Its price cannot be estimated without a real quote |
+| p used = half council, half market | 75% the market's price, 25% the player's or team's own results, on the odds scale | Fitted on games through November 30 |
+| Leg price = best ask | Average price of 20 contracts in the order book | The best ask is often for a few cents' worth |
+| Minimum edge of 4 or 6 points | Not applied on paper: each day gets its best picks | So that every strategy builds a record |
+| 8 picks a day in total | A up to 5, C up to 3, B 1 | B came last and would never have had a turn |
+
+Picks are made at 11:30 AM ET for games before 6 PM (with the injury list of the day before) and at 5:52 PM ET for the
+rest. The button on a strategy's page makes more with the same rules, kept apart from the daily picks in every total.
+How the settings were chosen and what the test on past games showed: [pick engine v1](research/pick-engine-v1.md).
 
 ---
 
@@ -118,7 +148,7 @@ median minutes, position, color, and reason.
 
 ## 3. Strategies
 
-### A. Same-Game Correlation — PRIORITY, LIVE (tiny stakes)
+### A. Same-Game Correlation — PRIORITY, PAPER
 
 Toci's proven strategy (v1.3). Predict what should happen **inside one game** and stack it.
 Predicting across games is harder; inside one game, the legs share a script.
@@ -135,7 +165,7 @@ Predicting across games is harder; inside one game, the legs share a script.
 | Moneyline as weakest leg (v1.4) | If the scouts rate the moneyline as the weakest leg, the builder must also propose the same parlay without it (props only, same game) so both versions get priced |
 | Examples | Grizzlies ML + Boozer 10+ pts + Boozer 6+ reb · Spurs ML + Wemby 20+ + Castle 10+ · Knicks vs Wolves (close): Brunson 25+ PRA + Towns 8+ reb + McDaniels 10+ pts · Grizzlies ML + Boozer 6+ reb + Coward 6+ reb |
 | Watch-out | Blowouts: Section 2 rule 6 at 9+ point spreads (stars only). |
-| Mode | LIVE, stake $2, daily cap $16 |
+| Mode | PAPER, like the others. Live trading is switched off; if it is ever switched on, $2 a parlay and $16 a day |
 
 ### B. Moneylines (straight or 2–3 teams) — RARE, PAPER
 

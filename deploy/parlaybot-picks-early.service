@@ -1,0 +1,13 @@
+[Unit]
+Description=Pick practice parlays for games before 6 PM Eastern
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=__USER__
+WorkingDirectory=__DEST__
+Environment=PARLAYBOT_HOME=__DEST__
+Environment=PYTHONUNBUFFERED=1
+ExecStart=__DEST__/.venv/bin/python -m parlaybot.daily_picks make early
+TimeoutStartSec=600

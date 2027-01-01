@@ -184,6 +184,7 @@ def _groups(markets, order, row):
             rows = sorted(rows, key=lambda m: (_place(order, m['stat']), m['line'] or 0, m['title']))
         out.append(f'<details class=ln-player data-key="{esc(player)}" data-player="{esc(player)}" open><summary>{esc(player)}'
                    f'<small>{len(rows)} {"line" if len(rows) == 1 else "lines"}</small></summary>'
+                   + (f'<p class=ln-recent><a href="/player?{esc(urlencode({"name": player}))}">Recent games</a></p>' if order else '')
                    + ''.join(row(m) for m in rows) + '</details>')
     out.append('<div class=card id=find-empty hidden>No player on this list matches your search.</div>')
     return ''.join(out)

@@ -1,16 +1,11 @@
 from datetime import datetime, timezone
 from types import SimpleNamespace
-import base64
-import urllib.error
-import urllib.parse
-import urllib.request
 
 import pytest
 
 from parlaybot.dashboard_schedule import ScheduleCache, dates, spread_tag
 from parlaybot.dashboard_today import gather_today, render_today
 from parlaybot.dashboard import CSS
-from .test_dashboard import server
 
 
 def test_seven_et_dates_and_15_minute_schedule_cache(monkeypatch):
@@ -46,26 +41,6 @@ def test_today_html_escaping_and_empty_states(cfg,db):
     assert '&lt;img src=x onerror=bad&gt;' in page and '&lt;script&gt;bad&lt;/script&gt;' in page
     assert '<img src=x onerror=bad>' not in page and '<script>bad</script>' not in page
     assert 'x&quot; onmouseover=&quot;bad' in page
-
-
-def test_run_now_requires_auth_and_csrf(server,monkeypatch):
-    calls=[]
-    monkeypatch.setattr('parlaybot.dashboard.subprocess.run',lambda cmd,**kw:calls.append(cmd))
-    auth='Basic '+base64.b64encode(b'admin:correct-horse-battery').decode()
-    def post(token,authorized=True):
-        req=urllib.request.Request(server+'/run',data=urllib.parse.urlencode({'csrf':token}).encode(),method='POST')
-        if authorized:req.add_header('Authorization',auth)
-        try:return urllib.request.urlopen(req,timeout=5)
-        except urllib.error.HTTPError as exc:return exc
-    assert post('bad',False).code==401
-    assert post('bad').code==403 and not calls
-    req=urllib.request.Request(server+'/',headers={'Authorization':auth})
-    page=urllib.request.urlopen(req,timeout=5).read().decode()
-    import re
-    token=re.search(r'name="csrf" value="([^"]+)"',page).group(1)
-    response=post(token)
-    assert response.code==200  # urllib follows the 303 redirect
-    assert calls==[['systemctl','start','--no-block','parlaybot-slate.service']]
 
 
 def test_public_game_join_uses_real_market_fields(monkeypatch):

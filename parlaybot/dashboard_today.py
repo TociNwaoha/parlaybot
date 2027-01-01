@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 from .dashboard_explain import render_status
 from .dashboard_home import games_on, render_market_game, render_top
 from .dashboard_schedule import dates
-from .dashboard_shell import CSS, RETIRED, SPORT, document
+from .dashboard_shell import CSS, PICKERS, RETIRED, SPORT, document
 from .lines import _parse_time
 from .links import event_url
 from .prop_board import HOW_TO_READ,choose,render_rows
@@ -159,7 +159,7 @@ def _tip(value):
 
 STATUS_WORDS={'PENDING':'Waiting for approval','APPROVED':'Approved','EXECUTING':'Placing','FILLED':'Open','UNKNOWN':'Needs checking',
               'FAILED':'Failed','NO_FILL':'Not filled','DECLINED':'Declined','EXPIRED':'Expired','PRICER_REJECTED':'Rejected on price',
-              'WATCHLIST':'Watchlist','COUNCIL_PASSED':'Council passed on it','SETTLED':'Settled','WON':'Won','LOST':'Lost','VOID':'Void'}
+              'WATCHLIST':'Watchlist','PRACTICE':'Practice','COUNCIL_PASSED':'Council passed on it','SETTLED':'Settled','WON':'Won','LOST':'Lost','VOID':'Void'}
 UNBET=('PRICER_REJECTED','WATCHLIST','EXPIRED','DECLINED','NO_FILL','COUNCIL_PASSED')
 WOULD={'WON':'would have won','LOST':'would have lost','VOID':'would have been void'}
 SIDE_WORDS={'SIDE_BUY':'Yes','SIDE_SELL':'No'}
@@ -182,11 +182,14 @@ def proposal_bucket(p):
     state=p.get('status')
     if state=='WATCHLIST': return 'watchlist'
     if state=='SETTLED' or p.get('outcome') in ('WON','LOST','VOID'): return 'settled'
-    if state in ('APPROVED','EXECUTING','FILLED','UNKNOWN'): return 'placed'
+    if state in ('APPROVED','EXECUTING','FILLED','UNKNOWN','PRACTICE'): return 'placed'
     return 'proposed'
 
 
 def render_parlay_card(p,schedule=None,scores=None):
+    if p.get('variant') in ('rules','extra'):
+        from .strategy_page import render_pick
+        return render_pick(p)
     schedule=schedule or {}
     scores=scores or {}
     is_started=p.get('status')=='EXPIRED' and p.get('status_reason')=='game started'
@@ -253,7 +256,6 @@ def render_today(d,css=CSS,context=None):
     refresh=5 if any(item.get('error')=='Loading schedule…' for item in schedule.values()) else 60
     home=d.get('home') or {'games':[],'moves':[]}
     out=['<main>',render_top(home,schedule,now),'<div class=wrap id=today data-live>',render_status(d.get('status') or [])]
-    if d.get('run_started'):out.append('<p class="ln-note good" role=status>Run started. New picks show up here in a few minutes.</p>')
     out.append('<div class=sec-h><h2>'+esc(SPORT['league'])+' games</h2><span class=sub>Percentages are win prices on Polymarket</span></div><div class=days role=group aria-label="Pick a day">')
     for i,day in enumerate(days):
         dt=datetime.fromisoformat(day);label='Today' if i==0 else 'Tomorrow' if i==1 else dt.strftime('%A')
@@ -388,8 +390,8 @@ def render_parlays(parlays,strategy='',variant='',status='',scores=None,total=No
         return ''.join(f'<option value="{esc(key)}"'+(' selected' if key==selected else '')+f'>{esc(label)}</option>' for key,label in values)
     out=['<form method=get action="/parlays" class=filters data-auto aria-label="Parlay filters">',
          '<label>Strategy <select name=strategy>'+options([(k,v) for k,v in (('','All'),('A','A'),('B','B'),('C','C')) if k not in RETIRED or k==strategy],strategy)+'</select></label>',
-         '<label>Picker <select name=variant>'+options([(k,v) for k,v in (('','All'),('single','Single AI'),('council','Council')) if k not in RETIRED or k==variant],variant)+'</select></label>',
-         '<label>Status <select name=status>'+options([('','All'),('proposed','Proposed'),('watchlist','Watchlist'),('placed','Placed'),('settled','Settled')],status)+'</select></label>',
+         '<label>Picker <select name=variant>'+options([(k,v) for k,v in (('','All'),*PICKERS.items()) if k not in RETIRED or k==variant],variant)+'</select></label>',
+         '<label>Status <select name=status>'+options([('','All'),('placed','Open'),('settled','Finished'),('proposed','Never bet'),('watchlist','Watchlist')],status)+'</select></label>',
          '<button class=btn-primary type=submit>Apply</button></form>']
     if not parlays:out.append('<p>No parlays match these filters. <a href="/parlays">Show all parlays</a></p>')
     elif total is not None:

@@ -14,7 +14,7 @@ def test_parlays_today_first_status_strategy_variant_and_results(db,cfg):
     assert [p['id'] for p in picks]==[new,old]
     assert [p['id'] for p in gather_parlays(db.conn,'C','council','lost',now)]==[old]
     page=render_parlays(picks)
-    assert page.index('<h2>Today</h2>')<page.index('<h2>Friday, November 20</h2>')
+    assert page.index('<h2>Today</h2>')<page.index('<h2>Friday, November 20')     # with the year once it is past
     assert 'Picked <time datetime="2026-11-20T17:00:00+00:00">Fri, Nov 20, 12:00 PM ET</time>' in page
     assert 'Lost on:' in page and 'LOST · 17, missed by 3' in page and 'Moneyline' in page
     assert 'name=strategy' in page and 'name=variant' in page and 'name=status' in page

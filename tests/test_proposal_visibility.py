@@ -16,7 +16,7 @@ def test_rejected_proposals_visible_on_home_and_parlays(cfg,db):
     assert any(x['id']==pid for x in items)
     page=render_parlays(items,status='proposed')
     assert 'Price' in page and 'Pays' in page and 'bad &lt;edge&gt; second' in page
-    assert all(label in page for label in ('Proposed','Watchlist','Placed','Settled'))
+    assert all('>'+label+'<' in page for label in ('Never bet','Watchlist','Open','Finished'))
 
 
 def test_status_groups():

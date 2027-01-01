@@ -14,6 +14,7 @@ fake Polymarket client that records every write call, so tests can check that no
 | Pricing, risk, approval and execution | `test_core.py`, `test_game_start.py` |
 | Manual betting | `test_manual_betting.py`, `test_manual_event_status.py`, `test_source_access.py` |
 | Market and ESPN parsing | `test_markets_espn.py`, `test_slate.py` |
+| How strategies A, B and C pick, and their pages | `test_picks.py`, `test_strategy_page.py` |
 | Strategy rules | `test_strategy_phase1.py`, `test_strategy_v12.py`, `test_strategy_v13.py`, `test_strategy_v14.py`, `test_strategy_d.py` |
 | Model calls and budgets | `test_llm_and_setup.py`, `test_council_slimming.py`, `test_guard_reasoning.py`, `test_budget_fix.py`, `test_llm_usage_accounting.py` |
 | Recorders | `test_lines.py`, `test_sports_lines.py`, `test_scores.py`, `test_propwatch.py`, `test_purple_test.py`, `test_light_purple.py`, `test_light_purple_watchdog.py` |

@@ -6,6 +6,7 @@ Status lifecycle:
   PENDING -> DECLINED | EXPIRED
   PENDING -> APPROVED -> EXECUTING -> FILLED | NO_FILL | FAILED | UNKNOWN
   FILLED  -> SETTLED                    (outcome WON / LOST / VOID)
+  PRACTICE -> SETTLED                   (daily and generated picks; see daily_picks.py)
 """
 
 from __future__ import annotations
@@ -149,6 +150,10 @@ CREATE TABLE IF NOT EXISTS manual_bets (
   nonce TEXT NOT NULL UNIQUE
 );
 CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS season_scores (
+  slug TEXT PRIMARY KEY, tip TEXT NOT NULL, away TEXT NOT NULL, home TEXT NOT NULL,
+  away_points INTEGER NOT NULL, home_points INTEGER NOT NULL
+);
 """
 
 

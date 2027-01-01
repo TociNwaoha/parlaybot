@@ -9,7 +9,6 @@ from parlaybot.dashboard_explain import agents_body, gather_status, strategies_b
 from parlaybot.dashboard_shell import subnav
 from parlaybot.dashboard_today import recent_parlays, render_parlay_card
 from parlaybot.prop_board import choose, gather_board, render_board
-from parlaybot.strategy_phase1 import strategies
 from .test_core import _insert
 
 NOW = datetime(2026, 12, 31, 15, tzinfo=timezone.utc)
@@ -88,21 +87,20 @@ def test_home_parlays_fall_back_to_the_newest_when_the_latest_run_is_old(db, cfg
 
 
 def test_status_says_what_is_stopped_and_why(cfg, db):
-    db.update(_insert(db, cfg, status='PRICER_REJECTED'), created_at='2026-12-02T17:00:00+00:00')
-    states = {name: (state, text) for _, name, state, text in gather_status(cfg, db.conn, NOW, blocked=True)}
-    assert states['Parlay picks'][0] == 'Stopped' and 'since Dec 2' in states['Parlay picks'][1] and 'ESPN is blocking' in states['Parlay picks'][1]
+    states = {name: (state, text) for _, name, state, text in gather_status(cfg, db.conn, NOW)}
+    assert states['Parlay picks'][0] == 'Not started'
     assert states['Polymarket prices'][0] == 'Not updating' and states['Real-money betting'] == ('Off', 'No real bet has ever been placed.')
-    assert 'ESPN' not in str(gather_status(cfg, db.conn, NOW)) and gather_status(cfg, None, NOW)
+    assert gather_status(cfg, None, NOW)
 
 
 def test_retired_ideas_are_folded_away_and_can_come_back(cfg, db, monkeypatch):
-    page = strategies_body(strategies(False), db.conn, cfg, NOW)
+    page = strategies_body(db.conn, cfg, NOW)
     live, retired = page.split('Retired ideas')
-    assert 'Strategy A' in live and 'Strategy C' in live and 'Light purple' in live
-    assert all(name in retired and name + ' ·' not in live for name in ('Strategy B', 'Strategy D', 'Hit count', 'AI council'))
+    assert all(name in live for name in ('Strategy A', 'Strategy B', 'Strategy C', 'Light purple'))
+    assert all(name in retired and name not in live for name in ('Strategy D', 'Hit count', 'AI council'))
     assert 'AI agents' not in subnav('Strategies') and 'AI agents' in subnav('AI agents') and subnav('Light purple') == ''
     monkeypatch.setattr('parlaybot.dashboard_explain.RETIRED', set())
-    assert 'Retired ideas' not in strategies_body(strategies(False), db.conn, cfg, NOW)
+    assert 'Retired ideas' not in strategies_body(db.conn, cfg, NOW)
 
 
 def test_agents_page_shows_last_answers_and_the_credit_problem(cfg, db):

@@ -10,11 +10,12 @@ from datetime import datetime, timezone, timedelta
 from urllib.parse import urlencode
 from zoneinfo import ZoneInfo
 
-from .dashboard_shell import RETIRED
+from .dashboard_shell import PICKERS, RETIRED
 from .pm_client import PolymarketUS, amount
 from .dashboard_legs import LegSources, enrich_legs, leg_result, final_score
 
 ET = ZoneInfo("America/New_York")
+OPEN = ("FILLED", "UNKNOWN", "PRACTICE")
 FEW = 30        # below this many results a percentage says very little
 
 
@@ -80,13 +81,13 @@ def gather_performance(conn, mode, strategy=None, version=None, variant=None):
         result['manual_bets']=[dict(r) for r in conn.execute("SELECT p.id,p.status,p.outcome,p.cost_usd,p.pnl_usd,m.stake FROM manual_bets m JOIN parlays p ON p.id=m.parlay_id ORDER BY p.id DESC")]
     rows = [dict(r) for r in conn.execute(
         "SELECT p.*, r.id AS existing_run_id FROM parlays p LEFT JOIN runs r ON r.id=p.run_id "
-        "WHERE p.mode=? AND p.status IN ('SETTLED','FILLED','UNKNOWN')" + extra, args)]
+        "WHERE p.mode=? AND p.status IN ('SETTLED','FILLED','UNKNOWN','PRACTICE')" + extra, args)]
     sources = LegSources(conn)
     for p in rows:
         p["legs"] = enrich_legs(conn,p,[dict(r) for r in conn.execute("SELECT * FROM legs WHERE parlay_id=? ORDER BY idx", (p["id"],))], sources)
     settled = sorted((p for p in rows if p["status"] == "SETTLED"),
                      key=lambda p: (_time(p["settled_at"] or p["updated_at"]), p["id"]))
-    opened = sorted((p for p in rows if p["status"] in ("FILLED", "UNKNOWN")),
+    opened = sorted((p for p in rows if p["status"] in OPEN),
                     key=lambda p: (_time(p["approved_at"] or p["updated_at"] or p["created_at"]), p["id"]), reverse=True)
     result["settled"], result["open"] = settled, opened
     result["strategy_results"]=[]
@@ -128,7 +129,7 @@ def gather_performance(conn, mode, strategy=None, version=None, variant=None):
     result["daily"] = sorted(daily.items())
     groups={'strategy':defaultdict(list),'legs':defaultdict(list),'tier':defaultdict(list),'stat':defaultdict(list)}
     for p in settled:
-        groups['strategy'][(p.get('strategy') or 'Legacy')+' · '+(p.get('variant') or 'single')].append(p)
+        groups['strategy'][(p.get('strategy') or 'Legacy')+' · '+PICKERS.get(p.get('variant') or 'single','Older')].append(p)
         groups['legs'][str(len(p['legs']))].append(p)
         for leg in p['legs']:
             outcome=leg_result(leg)[0]
@@ -257,7 +258,7 @@ def render_performance(d, balance=None, scores=None, now=None):
     choices = lambda key, options, name: (f"<nav class=seg aria-label='{name}'>" + "".join(link(label, d.get(key) == value, **{key: value}) for value, label in options if value not in RETIRED or d.get(key) == value) + "</nav>")
     out = ["<div class=segs>", choices("mode", [("live", "Live"), ("paper", "Paper")], "Mode"),
            choices("strategy", [(None, "All strategies"), ("A", "Strategy A"), ("B", "Strategy B"), ("C", "Strategy C")], "Strategy"),
-           choices("variant", [(None, "All pickers"), ("single", "Single picker"), ("council", "Council")], "Picker"), "</div>",
+           choices("variant", [(None, "All pickers"), *PICKERS.items()], "Picker"), "</div>",
            f"<p class=dim>Spec version: {e(d.get('version') or 'all')}</p>" if d.get("version") is not None else "", "<div class=tiles>"]
     out.extend(f"<div class=tile><b>{e(value)}</b><span>{e(label)}</span></div>" for value,label in tiles)
     out.append("</div><div class=card>The watchlist was tracked but never bet. It would have made " + e(money(d['watchlist_pnl'])) + " (" + e(len(d['watchlist'])) + " parlays).</div>")
@@ -294,10 +295,10 @@ def render_performance(d, balance=None, scores=None, now=None):
         brier="—" if row["brier"] is None else f"{row['brier']:.3f}"
         out.append(f"<div class=card>Strategy {e(row['strategy'])} · settled {row['settled']} · ROI {e(roi)} · Brier {e(brier)}</div>")
     out.append("<h2>Strategies against the market price</h2>")
-    out.extend(_compare(f"{row['strategy']} · {row['variant'] or 'single'}", row['n'], row['hit_rate'], row['market']) for row in d['strategy_calibration'])
+    out.extend(_compare(f"{row['strategy'] or 'Legacy'} · {PICKERS.get(row['variant'] or 'single', 'Older')}", row['n'], row['hit_rate'], row['market']) for row in d['strategy_calibration'])
     if not d['strategy_calibration']:out.append('<p>No settled data yet.</p>')
     out.append("<h2>Breakdowns</h2>")
-    for kind,title in [('strategy','Strategy / variant'),('legs','Leg count'),('tier','Leg tier'),('stat','Stat type')]:
+    for kind,title in [('strategy','Strategy and picker'),('legs','Leg count'),('tier','Leg tier'),('stat','Stat type')]:
         out.append(f"<h3>{e(title)}</h3>")
         entries=d.get('breakdowns',{}).get(kind,[])
         if not entries:out.append('<p>No settled data yet.</p>')
@@ -314,12 +315,16 @@ def render_performance(d, balance=None, scores=None, now=None):
     out.append("<h2>Every bet</h2><div class=scroll><table style='min-width:760px'>"
                "<thead><tr><th>Date (ET)</th><th>Legs</th><th>Stake</th><th>Price</th><th>Payout</th><th>P&amp;L</th><th>Outcome</th><th>Run</th></tr></thead><tbody>")
     for p in d["open"] + list(reversed(d["settled"])):
-        opened = p["status"] in ("FILLED", "UNKNOWN")
+        opened = p["status"] in OPEN
         stamp = p["settled_at"] if not opened else (p["approved_at"] or p["updated_at"] or p["created_at"])
         dt = _time(stamp)
         date = dt.astimezone(ET).strftime("%Y-%m-%d %I:%M %p") if dt.year > 1 else "—"
         leg_lines=[]
         for leg in p['legs']:
+            if p.get('variant') in ('rules','extra'):
+                value=leg.get('settlement');value=value if leg.get('side')!='SIDE_SELL' or value is None else 1-value
+                leg_lines.append(e(str(leg.get('title') or '')+('' if value is None else ' · hit' if value>=.999 else ' · missed' if value<=.001 else f' · paid {value:.0%}')))
+                continue
             text=(leg.get('player') or leg.get('title') or leg.get('market_slug') or '')+' · '+(leg.get('stat') or ('Moneyline' if leg.get('kind')=='moneyline' else 'Prop'))
             if not opened:
                 status,detail=leg_result(leg)

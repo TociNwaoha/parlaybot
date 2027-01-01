@@ -5,9 +5,7 @@ Numbers and dates come from the databases. Only the descriptions are written her
 from __future__ import annotations
 
 import hashlib
-import json
 import sqlite3
-from dataclasses import asdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -49,8 +47,8 @@ def _light_purple(cfg):
         return None
 
 
-def gather_status(cfg, conn, now=None, blocked=False):
-    """What is on, off or stuck. `blocked` says ESPN is refusing this server right now. [(tone, name, state, sentence)] for the "Right now" list. Tones: good, off, bad."""
+def gather_status(cfg, conn, now=None):
+    """What is on, off or stuck: [(tone, name, state, sentence)] for the "Right now" list. Tones: good, off, bad."""
     now = now or datetime.now(timezone.utc)
     out = []
     last = None
@@ -66,13 +64,7 @@ def gather_status(cfg, conn, now=None, blocked=False):
     fresh = last is not None and now - last < timedelta(minutes=45)
     out.append(('good' if fresh else 'bad', 'Polymarket prices', 'Updating' if fresh else 'Not updating',
                 f'Last saved {day(last, True)}.' if last else 'Nothing saved yet.'))
-    row = _one(conn, "SELECT MAX(created_at) FROM parlays WHERE mode!='test'")
-    picked = _parse_time(row[0]) if row else None
-    if picked and now - picked < QUIET_AFTER:
-        out.append(('good', 'Parlay picks', 'Running', f'Last picks {day(picked, True)}.'))
-    else:
-        out.append(('off', 'Parlay picks', 'Stopped', (f'No new parlays since {day(picked)}. ' if picked else 'No parlays yet. ')
-                    + ('The picker needs player stats from ESPN, and ESPN is blocking this server.' if blocked else 'The picker is not running.')))
+    out.append(_picks_status(conn, now))
     test = _light_purple(cfg)
     if test:
         state = 'Getting ready' if test['status'] in (None, 'warming_up', 'no_report') and not test['entered'] else 'Running'
@@ -82,6 +74,22 @@ def gather_status(cfg, conn, now=None, blocked=False):
     out.append(('bad' if cfg.live_trading else 'off', 'Real-money betting', 'On' if cfg.live_trading else 'Off',
                 f'{bets} real bets placed so far.' if bets else 'No real bet has ever been placed.'))
     return out
+
+
+def _picks_status(conn, now):
+    """Whether the daily picks of strategies A, B and C still come in."""
+    from .daily_picks import DAILY, last_run
+    try:
+        runs = [run for code in 'ABC' if (run := last_run(conn, code, DAILY))] if conn else []
+    except sqlite3.Error:
+        runs = []
+    if runs:
+        newest = [run for run in runs if run['at'] == max(r['at'] for r in runs)]
+        last, made, notes = _parse_time(newest[0]['at']), sum(run['made'] for run in newest), [run['note'] for run in newest if run['note']]
+        if now - last < timedelta(hours=30):
+            return 'good', 'Parlay picks', 'Running', f'{made} picked by the last run, {day(last, True)}.' if made else ' '.join([f'Last checked {day(last, True)}.', *notes[:1]])
+        return 'bad', 'Parlay picks', 'Stopped', f'The daily run last worked {day(last, True)}.'
+    return 'off', 'Parlay picks', 'Not started', 'The first daily picks have not been made yet.'
 
 
 def render_status(items):
@@ -157,59 +165,21 @@ def _instructions(base, key, label='Read its full instructions'):
 
 # ---------------------------------------------------------------- strategies
 
-def _record(conn, code):
-    """One sentence on what the strategy's saved single-AI and council parlays did."""
-    row = _one(conn, "SELECT COUNT(*),SUM(outcome='WON'),SUM(outcome='LOST'),SUM(cost_usd IS NOT NULL AND outcome IS NOT NULL) FROM parlays "
-                     "WHERE mode!='test' AND strategy=?", code)
-    if not row or not row[0]:
-        return 'It has never made a parlay.'
-    total, won, lost, bet = (value or 0 for value in row)
-    if bet:
-        return f'{total} parlays built, {bet} of them bet. Counting them all, {won} won and {lost} lost.'
-    return f'{total} parlays built and none bet. ' + (f'They would have gone {won} won and {lost} lost.' if won + lost else '')
-
-
-def _state(conn, s, now):
-    row = _one(conn, "SELECT MAX(created_at) FROM parlays WHERE mode!='test' AND strategy=?", s.code)
-    last = _parse_time(row[0]) if row else None
-    if last and now - last < QUIET_AFTER:
-        return 'good', 'Real money' if s.mode == 'live' else 'Running on paper', f'Last parlay {day(last)}.'
-    return 'off', 'Off' if last else 'Never worked', f'Last parlay {day(last)}.' if last else ''
-
-
 def _strategy(title, tone, state, text, record, extra=''):
     return (f'<section class="card strat-card"><h3>{esc(title)}</h3><span class="state {tone}"><i aria-hidden=true></i>{esc(state)}</span>'
             f'<p>{esc(text)}</p><p class=dim>{esc(record)}</p>{extra}</section>')
 
 
-def strategies_body(items, conn=None, cfg=None, now=None):
-    now = now or datetime.now(timezone.utc)
-    cents = lambda v: f'{v * 100:.0f}¢'
-    out = ['<p class=intro>A strategy is a set of rules for what to bet. None of these has been shown to make money.</p>']
+def strategies_body(conn=None, cfg=None, now=None):
+    from .strategy_page import render_cards
     test = _light_purple(cfg) if cfg else None
-    out.append('<h2>Being tested now</h2>' + _strategy(
+    cards = [('light purple', _strategy(
         'Light purple', 'good' if test else 'off', 'Running on paper' if test else 'Not started',
         'Buys single props that a player has been clearing comfortably, using Polymarket’s own settled lines and a daily injury report.',
         f"{test['settled']} of 200 results in. It passes only if it is clearly ahead after fees at 200." if test else 'No results yet.',
-        '<p><a href="/light-purple">See the test</a></p>'))
-    names = {'A': ('Same-game parlay', lambda s: f'{s.min_legs} to {s.max_legs} picks from one NBA game with at least one star, such as the favorite to win plus star props.'),
-             'C': ('Prop parlay', lambda s: f'{s.min_legs} to {s.max_legs} player props from any of the night’s games.'),
-             'B': ('Game winners', lambda s: f'{s.min_legs} to {s.max_legs} teams to win, only when the pick is very strong.')}
-    trouble = {'A': 'The AI copied the market’s price as its own estimate, so no parlay could ever look like a good deal.',
-               'B': 'It needs the full council to agree, but it was run with a single AI, so every try was skipped.'}
-    trouble['C'] = trouble['A']
-    cards = []
-    for s in sorted(items, key=lambda s: s.code):
-        name, text = names.get(s.code, ('', lambda s: ''))
-        tone, state, last = _state(conn, s, now)
-        rules = [f'The whole parlay costs {cents(s.min_combo_price)} to {cents(s.max_combo_price)}.',
-                 f'The AI must rate its chance at least {s.min_edge * 100:.0f} points above the cost after fees.', f'At most {s.max_picks} a day.']
-        if s.code in 'AC':
-            rules.insert(0, f'Each prop was cleared in at least {s.min_hits_l10} of the last 10 games and {s.min_hits_l15} of the last 15.')
-        cards.append((s.code, _strategy(f'Strategy {s.code} · {name}', tone, state, text(s), f'{last} {_record(conn, s.code)}'.strip(),
-                             (f'<p class=wrong><b>What is wrong:</b> {esc(trouble[s.code])}</p>' if tone == 'off' and s.code in trouble else '')
-                             + f'<details class=more data-key="{esc(s.code)}"><summary>Its rules</summary><ul>{"".join(f"<li>{esc(r)}</li>" for r in rules)}</ul>'
-                             f'<pre>{esc(json.dumps(asdict(s), indent=2))}</pre></details>')))
+        '<p><a href="/light-purple">See the test</a></p>'))]
+    cards.append(('swing', _strategy('Swing', 'off', 'Recording scores only', 'Buys a favorite that falls 6 to 14 points behind in the first half and sells it on the comeback.',
+                         'No trades scored yet. An earlier version based on price lost.')))
     cards.append(('D', _strategy('Strategy D · Role-player unders', 'off', 'Never connected', 'Bets that a role player stays under a number outside their usual job, such as a center’s assists.',
                          'The rules were written, but nothing runs them. 0 parlays.')))
     cards.append(('purple', _strategy('Purple', 'off', 'Never started', 'Single props set well under a player’s usual numbers, with minutes and injury checks.',
@@ -219,10 +189,8 @@ def strategies_body(items, conn=None, cfg=None, now=None):
     cards.append(('council', _strategy('AI council', 'off', 'Did not work', 'Seven AI agents that picked the same parlays together, in place of a single AI.',
                                        'Most tries ended early, because a check for made-up player names threw out real ones or because answers were cut off.',
                                        '<p><a href="/agents">Meet the agents</a></p>')))
-    cards.append(('swing', _strategy('Swing', 'off', 'Recording scores only', 'Buys a favorite that falls 6 to 14 points behind in the first half and sells it on the comeback.',
-                         'No trades scored yet. An earlier version based on price lost.')))
     current, retired = [c for key, c in cards if key not in RETIRED], [c for key, c in cards if key in RETIRED]
-    out.append('<h2>Not betting right now</h2>' + ''.join(current))
+    out = [render_cards(conn, now), '<h2>Other ideas being tested</h2>', *current]
     if retired:
         out.append('<details class=fold data-key=retired><summary>Retired ideas</summary><div><p>These never worked, failed or were replaced. Everything they saved is kept.</p>'
                    + ''.join(retired) + '</div></details>')

@@ -18,7 +18,6 @@ import base64
 import gzip
 import contextvars
 import secrets
-import subprocess
 import hmac
 import html
 import json
@@ -34,12 +33,11 @@ from urllib.parse import parse_qs, urlsplit
 from .config import Config
 from .links import event_url
 from .performance import BalanceCache, gather_performance, render_performance
-from .strategy_phase1 import strategies
 from .picker import _extract_json
 from .risk import et_day_start_utc
 from .settle import report
 from .dashboard_schedule import ScheduleCache, ScoreCache
-from .dashboard_shell import CSS, INTRO, document, subnav
+from .dashboard_shell import CSS, INTRO, PICKERS, document, subnav
 from .dashboard_today import PAGE_SIZE, render_today, gather_parlays, recent_parlays, render_parlays
 
 ET = ZoneInfo("America/New_York")
@@ -128,11 +126,11 @@ def render(d: dict) -> str:
     return render_today(d, CSS, _HEADER.get())
 
 
-def _page(title, body, refresh=False, heading=True):
+def _page(title, body, refresh=False, heading=True, menu=None):
     """One inner page; `refresh` is True for "still loading, try again soon" or a number of seconds."""
     intro = f"<p class=intro>{html.escape(INTRO[title])}</p>" if title in INTRO else ""
-    top = f"<h1>{html.escape(title)}</h1>{subnav(title)}{intro}" if heading else ""
-    return document(title, f"<main class=legacy>{top}{body}</main>", _HEADER.get(), title,
+    top = f"<h1>{html.escape(title)}</h1>{subnav(menu or title)}{intro}" if heading else ""
+    return document(title, f"<main class=legacy>{top}{body}</main>", _HEADER.get(), menu or title,
                     refresh=5 if refresh is True else int(refresh or 0))
 
 
@@ -172,9 +170,12 @@ def render_runs(conn):
             if reason is not None:
                 usage_label += f" · {reason:,} reasoning tokens"
         picker = str(r['variant'] or 'single') if 'variant' in r.keys() else 'single'
+        made = f"{count} proposals<br><span class=dim>{int(r['sent'] or 0)} sent to Telegram</span>"
+        if picker in ('rules', 'extra'):
+            usage_label, made = 'None: made by rules', f"{count} pick{'s' if count != 1 else ''}"
         out.append(f"<tr><td><a href='/run/{int(r['id'])}'>{e(_et(r['created_at']))}</a><br><span class=dim>Run #{int(r['id'])}</span></td>"
-                   f"<td>{e(str(strategy or 'Older version'))}</td><td>{'Council' if picker == 'council' else 'Single AI'}</td>"
-                   f"<td>{e(str(r['notes'] or 'Games not recorded'))}</td><td class=keep>{count} proposals<br><span class=dim>{int(r['sent'] or 0)} sent to Telegram</span></td>"
+                   f"<td>{e(str(strategy or 'Older version'))}</td><td>{PICKERS.get(picker, 'Single AI')}</td>"
+                   f"<td>{e(str(r['notes'] or 'Games not recorded'))}</td><td class=keep>{made}</td>"
                    f"<td class=dim>{e(usage_label)}</td></tr>")
     out = ["<div class=scroll><table><thead><tr><th>When (ET)</th><th>Strategy</th><th>Picker</th><th>Games</th><th>Parlays</th><th>AI use</th></tr></thead><tbody>"
            + "".join(out) + "</tbody></table></div>"] if out else ["<p>The picker has not run yet.</p>"]
@@ -441,7 +442,8 @@ def make_handler(cfg: Config, user: str, password: str | None):
     schedule = ScheduleCache(cache_path=cfg.base_dir / "data" / "dashboard-schedule-cache.json")
     scores = ScoreCache()
     csrf = secrets.token_urlsafe(32)
-    espn = {"blocked": None}        # None until the home page has loaded a schedule; a run without ESPN crashes
+    from .daily_picks import Button
+    button = Button(cfg)
     from .manual_betting import ManualBets
     from .pm_client import PolymarketUS
     from .telegram import Telegram
@@ -498,20 +500,27 @@ def make_handler(cfg: Config, user: str, password: str | None):
                 self.send_header("Content-Length", "0")
                 self.end_headers()
                 return
-            _HEADER.set({"mode": "LIVE" if cfg.live_trading else "PAPER", "stake": cfg.stake_usd, "csrf": csrf if espn["blocked"] is False else None})
+            _HEADER.set({"mode": "LIVE" if cfg.live_trading else "PAPER", "stake": cfg.stake_usd})
             request_url = urlsplit(self.path)
             path = request_url.path
             run_match = re.fullmatch(r"/run/([0-9]+)", path)
             bet_match = re.fullmatch(r"/parlays/([0-9]+)/bet", path)
+            strategy_match = re.fullmatch(r"/strategies/([abc])", path)
             if bet_match and not manual_connection_is_local(self.client_address[0]):
                 return self._send(403,"Manual betting requires Tailscale or an SSH tunnel.","text/plain")
             if path == "/lines":
                 from .lines_page import lines_body
                 return self._send(200, _page("Lines", lines_body(cfg, parse_qs(request_url.query)), refresh=60, heading=False), "text/html; charset=utf-8")
+            if path == "/player":
+                from .player_page import render_player
+                from .prop_board import gather_board
+                query = parse_qs(request_url.query)
+                title, body = render_player(cfg, gather_board(cfg), query.get("name", [""])[0][:80], query.get("stat", [""])[0])
+                return self._send(200, _page(title, body, menu="Players"), "text/html; charset=utf-8")
             if path == "/light-purple":
                 from .light_purple_page import render_light_purple
                 return self._send(200, _page("Light purple", render_light_purple(cfg.base_dir)), "text/html; charset=utf-8")
-            if path not in ("/", "/api/parlays", "/healthz", "/runs", "/performance", "/strategies", "/leg-board", "/agents", "/parlays", "/purple-test") and not run_match and not bet_match:
+            if path not in ("/", "/api/parlays", "/healthz", "/runs", "/performance", "/strategies", "/leg-board", "/agents", "/parlays", "/purple-test") and not run_match and not bet_match and not strategy_match:
                 return self._send(404, "not found", "text/plain")
             if path == "/healthz":
                 return self._send(200, "ok", "text/plain")
@@ -519,10 +528,16 @@ def make_handler(cfg: Config, user: str, password: str | None):
             try:
                 if bet_match:
                     return self._send_bet_page(int(bet_match.group(1)),conn)
-                if path == "/parlays":
+                if strategy_match:
+                    from .daily_picks import injuries_as_of
+                    from .strategy_page import render_strategy
+                    code = strategy_match.group(1).upper()
+                    title, body, seconds = render_strategy(conn, code, csrf, button.busy(code), button.failed(code), injuries=injuries_as_of(cfg, datetime.now(timezone.utc)))
+                    body = _page(title, body, refresh=seconds, heading=False, menu="Strategies")
+                elif path == "/parlays":
                     params=parse_qs(request_url.query)
                     strategy=params.get('strategy',[''])[0];strategy=strategy if strategy in ('A','B','C') else ''
-                    variant=params.get('variant',[''])[0];variant=variant if variant in ('single','council') else ''
+                    variant=params.get('variant',[''])[0];variant=variant if variant in ('rules','extra','single','council') else ''
                     status=params.get('status',[''])[0];status=status if status in ('proposed','watchlist','placed','settled','pending','won','lost','expired') else ''
                     page=params.get('page',['1'])[0];page=max(1,int(page)) if page.isdecimal() and len(page)<6 else 1
                     picks,total=gather_parlays(conn,strategy,variant,status,limit=PAGE_SIZE,page=page)
@@ -539,7 +554,7 @@ def make_handler(cfg: Config, user: str, password: str | None):
                     body = render_leg_board(conn, cfg=cfg, params=parse_qs(request_url.query))
                 elif path == "/strategies":
                     from .dashboard_explain import strategies_body
-                    body = _page("Strategies", strategies_body(strategies(cfg.live_trading), conn, cfg))
+                    body = _page("Strategies", strategies_body(conn, cfg), refresh=300)
                 elif run_match:
                     body = render_run(conn, int(run_match.group(1)))
                 elif path == "/performance":
@@ -552,7 +567,7 @@ def make_handler(cfg: Config, user: str, password: str | None):
                     version = params.get("version", [""])[0]
                     version = int(version) if version.isdecimal() else None
                     variant = params.get("variant", [""])[0]
-                    variant = variant if variant in ("single", "council") else None
+                    variant = variant if variant in ("rules", "extra", "single", "council") else None
                     span=params.get('range',['all'])[0];span=span if span in ('7d','30d','all') else 'all'
                     performance = gather_performance(conn, mode, strat, version, variant)
                     performance['range']=span
@@ -572,18 +587,14 @@ def make_handler(cfg: Config, user: str, password: str | None):
                         days=__import__('parlaybot.dashboard_schedule',fromlist=['dates']).dates()
                         selected=parse_qs(request_url.query).get('date',[days[0]])[0]
                         d['selected_date']=selected if selected in days else days[0]
-                        errors = [str(item.get('error')) for item in d['schedule'].values()]
-                        espn["blocked"] = True if any('HTTP 403' in error for error in errors) else None if any(error.startswith('Loading') for error in errors) else False
-                        _HEADER.set({**_HEADER.get(), "csrf": csrf if espn["blocked"] is False else None})
-                        d['status'] = gather_status(cfg, conn, blocked=espn["blocked"])
-                        d['run_started']='started' in parse_qs(request_url.query)
+                        d['status'] = gather_status(cfg, conn)
                         d['scores']=scores.get(_score_dates(d.get('today_parlays',[])))
             except sqlite3.Error as ex:
                 return self._send(500, f"database error: {type(ex).__name__}", "text/plain")
             finally:
                 if conn:
                     conn.close()
-            if path in ("/runs", "/performance", "/strategies", "/leg-board", "/agents", "/parlays", "/purple-test") or run_match:
+            if path in ("/runs", "/performance", "/strategies", "/leg-board", "/agents", "/parlays", "/purple-test") or run_match or strategy_match:
                 return self._send(200, body, "text/html; charset=utf-8") if body is not None else self._send(404, "not found", "text/plain")
             if path == "/api/parlays":
                 return self._send(200, json.dumps(d, default=str), "application/json")
@@ -630,7 +641,8 @@ def make_handler(cfg: Config, user: str, password: str | None):
             bet_action=re.fullmatch(r"/parlays/([0-9]+)/bet/(quote|place)",post_path)
             if bet_action and not manual_connection_is_local(self.client_address[0]):
                 return self._send(403,"Manual betting requires Tailscale or an SSH tunnel.","text/plain")
-            if post_path != '/run' and not bet_action:
+            generate=re.fullmatch(r"/strategies/([abc])/generate",post_path)
+            if not generate and not bet_action:
                 return self._send(404, 'not found', 'text/plain')
             try:
                 length=int(self.headers.get('Content-Length','0'))
@@ -656,14 +668,12 @@ def make_handler(cfg: Config, user: str, password: str | None):
                         return self._send_bet_page(pid,result=result.get('result'))
                 except Exception as exc:
                     return self._send_bet_page(pid,error=words(exc))
-            if espn["blocked"]:
-                return self._send(409, 'The picker cannot run while ESPN is blocking this server.', 'text/plain')
             try:
-                subprocess.run(['systemctl','start','--no-block','parlaybot-slate.service'],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-            except (OSError,subprocess.CalledProcessError):
-                return self._send(503, 'Unable to start the slate', 'text/plain')
+                button.press(generate.group(1).upper())
+            except OSError:
+                return self._send(503, 'Unable to make picks right now', 'text/plain')
             self.send_response(303)
-            self.send_header('Location','/?started=1')
+            self.send_header('Location',f'/strategies/{generate.group(1)}#generate')
             self.send_header('Content-Length','0')
             self.end_headers()
 

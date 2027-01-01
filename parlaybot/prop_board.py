@@ -133,21 +133,25 @@ def choose(rows, game='', stat='', price=''):
     return [r for r in rows if (not game or r['slug'] == game) and (not stat or r['stat'] == stat) and low - 1e-9 <= r['price'] <= high + 1e-9]
 
 
-def _row(r):
+def _row(r, one_player=False):
     bars = ''.join(f'<i{" class=m" if mark is False else " class=u" if mark is None else ""}></i>' for mark in reversed(r['marks']))
     of = lambda hits, known: f'{hits} of {known}' if known else 'none saved'
     status = f' <span class="tag blow">{esc(r["status"])}</span>' if r['status'] else ''
     text = (f'<span class=hits role=img aria-label="Last 10 games, oldest first: cleared {of(r["hits10"], r["known10"])}">{bars}</span>' if r['marks'] else '')
     counts = (f'<span>last 10 <span class=num>{of(r["hits10"], r["known10"])}</span></span><span>last 15 <span class=num>{of(r["hits15"], r["known15"])}</span></span>'
               f'<span>season <span class=num>{of(r["hits"], r["known"])}</span></span>') if r['marks'] else '<span>No saved results for this player</span>'
+    name = f'<a href="/player?{esc(urlencode({"name": r["player"], "stat": r["stat"]}))}">{esc(r["player"])}</a>' if r['marks'] else esc(r['player'])
+    line = f'{math.ceil(r["line"])}+ {esc(STAT_NAMES[r["stat"]].lower())}'
+    if one_player:
+        name, line = line, ''
     url = '/lines?' + urlencode({'game': r['slug'], 'stat': STAT_NAMES[r['stat']]})
-    return (f'<div class="legrow hitrow"><div class=who><b>{esc(r["player"])}{status}</b><div class=sub>{esc((r["team"] + " · ") if r["team"] else "")}{esc(r["game"])}</div>'
-            f'<div class=stats>{text}{counts}</div></div><a class=price href="{esc(url)}"><b>{cents(r["price"])}</b><span class=ln>{math.ceil(r["line"])}+ {esc(STAT_NAMES[r["stat"]].lower())}</span>'
+    return (f'<div class="legrow hitrow"><div class=who><b>{name}{status}</b><div class=sub>{esc((r["team"] + " · ") if r["team"] else "")}{esc(r["game"])}</div>'
+            f'<div class=stats>{text}{counts}</div></div><a class=price href="{esc(url)}"><b>{cents(r["price"])}</b><span class=ln>{line}</span>'
             + ('' if r['tradable'] else '<span class=ln>can’t buy now</span>') + '</a></div>')
 
 
-def render_rows(rows):
-    return '<div class=board>' + ''.join(map(_row, rows)) + '</div>'
+def render_rows(rows, one_player=False):
+    return '<div class=board>' + ''.join(_row(r, one_player) for r in rows) + '</div>'
 
 
 HOW_TO_READ = ('<p class=ln-sub>Each bar is one of the player’s last 10 games, newest on the right: green cleared this line, dark missed it, and faint is unknown. '
@@ -178,5 +182,5 @@ def render_board(data, game='', stat='', price='', page=1):
     link = lambda label, to: '<a href="/leg-board?' + esc(urlencode({k: v for k, v in {'game': game, 'stat': stat, 'price': price, 'page': to}.items() if v})) + f'">{label}</a>'
     if len(rows) > PAGE:
         out.append('<nav class="seg pages" aria-label="Pages">' + (link('Back', page - 1) if page > 1 else '') + (link('More', page + 1) if page * PAGE < len(rows) else '') + '</nav>')
-    out.append('<p class=ln-sub>Results are this season only and cover points, rebounds, assists and their total. Minutes and earlier seasons are not here yet.</p>')
+    out.append('<p class=ln-sub>Results are this season only and cover points, rebounds, assists and their total. Minutes and past seasons are not available. Open a player’s name for the last 20 games.</p>')
     return ''.join(out)

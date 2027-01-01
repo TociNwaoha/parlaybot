@@ -100,8 +100,8 @@ def test_login_can_be_off_for_localhost_only(cfg, db, monkeypatch):
             except urllib.error.HTTPError as error:
                 seen = error.code
             assert seen == code, name
-        with pytest.raises(urllib.error.HTTPError) as e:       # starting a run still needs the page's own token
-            urllib.request.urlopen(urllib.request.Request(url + 'run', data=b'csrf=bad'), timeout=5)
+        with pytest.raises(urllib.error.HTTPError) as e:       # generating picks still needs the page's own token
+            urllib.request.urlopen(urllib.request.Request(url + 'strategies/a/generate', data=b'csrf=bad'), timeout=5)
         assert e.value.code == 403
     finally:
         httpd.shutdown()

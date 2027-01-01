@@ -5,8 +5,18 @@ reconstructed from file dates, dated backup folders and the strategy spec, so th
 and not a complete history.
 
 ## 2026-12-31
+- Strategies A, B and C make picks again. They had not since December 2, and B never had: the model choosing them repeated the
+  market's price, so no parlay could pass the price check. Plain code now follows the same rules (`pick_engine.py`), without
+  models or ESPN. See [decision 9](decisions/0009-rules-pick-the-parlays.md).
+- Each strategy has its own page: what it does in plain words, its picks for today, a Generate picks button, and how it is
+  doing. Daily picks come at 11:30 AM and 5:52 PM ET and are practice only.
+- Prices in the picks are what a real $10 costs in the order book. The price shown is often for a few cents' worth.
+- Tested on 425 past games, with December held back: legs that pass the rules hit as often as they really cost, so no
+  profit has been shown. See [pick engine v1](research/pick-engine-v1.md).
+- Built two rules from the spec that never existed in code: a leg is skipped when a teammate with the same job is just back,
+  and A leaves out the winner of a close game.
 - Added `player_history.py`: a player's last 20 games and season averages from settled Polymarket lines. Results are
-  ranges, because the lines are yes or no questions, and cover this season only. No page uses it yet.
+  ranges, because the lines are yes or no questions, and cover this season only.
 - The prop board fills from the recorded Polymarket prices, with each player's last 10, last 15 and season hit counts on
   that exact line from settled Polymarket results. It had been empty since December 2 because only the parlay picker filled
   it, and the picker needs ESPN. It is a lookup: the hit-count rule failed its own test, and the page says so.
@@ -14,6 +24,9 @@ and not a complete history.
   "Not bet" with what would have happened, instead of "Won · live".
 - The home page starts with what is running, what is stopped and why. The picker button is hidden while ESPN refuses the server.
 - Opening a single run is fast again: it matched two large tables row by row and timed out on the live data.
+- Added a page for each player: the last 20 games as ranges from settled Polymarket lines, the last 10 against earlier this
+  season, and the next game's lines. A change is called clear only when the two ranges cannot overlap. No minutes, threes
+  or past seasons, because Toci chose to stay with the free source.
 - The menu went from ten pages to seven, each with a sentence on what it is for. Strategies and AI agents are explained in
   plain words with their real state. Ideas that never worked are folded away by one list, `RETIRED` in `dashboard_shell.py`.
 - The dashboard login can be switched off (`DASHBOARD_LOGIN=off`) when it listens on localhost only. It refuses to start
